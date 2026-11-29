@@ -31,6 +31,7 @@ async function stageCards({ pack, profile }, destination) {
   if (before.mtimeMs !== after.mtimeMs || before.size !== after.size || await inProgress()) {
     throw new Error('复制时卡图包发生变化。请关闭使用该卡图包的应用后重试。');
   }
+  const versionStats = await tools.filterPackToDefaultCardImageVersion(destination);
   const cache = await tools.Kpak.open(destination, { writable: true });
   if (!cache.entries.size) throw new Error(`卡图包为空：${source.file}`);
   let full = 0;
@@ -56,7 +57,7 @@ async function stageCards({ pack, profile }, destination) {
     // Copy the current database into the staged pack. The user profile stays read-only.
     await cache.append([]);
   }
-  console.log(`使用 ${source.file}（大图 ${full} 张，缩略图 ${cache.entries.size - full} 张）`);
+  console.log(`使用 ${source.file}（卡图资源 v${versionStats.version}，保留 ${versionStats.versionedImages} 张版本化图片，移除其他版本 ${versionStats.removedImages} 张；大图 ${full} 张，缩略图 ${cache.entries.size - full} 张）`);
 }
 
 function profilePack(profile) {

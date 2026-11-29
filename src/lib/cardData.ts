@@ -252,7 +252,14 @@ export function compareCardData(local: KardsCardRecord[], remote: KardsCardRecor
 }
 
 function comparableCard(card: KardsCardRecord) {
-  return { ...card.json, cardId: card.cardId, reserved: card.reserved, ...(card.imageUrl ? { imageUrl: card.imageUrl } : {}), ...(card.thumbUrl ? { thumbUrl: card.thumbUrl } : {}) };
+  const comparableImageUrl = (url?: string) => url?.replace(/(\/card\/)v\d+(\/)/, '$1v{resource-version}$2');
+  return {
+    ...card.json,
+    cardId: card.cardId,
+    reserved: card.reserved,
+    ...(card.imageUrl ? { imageUrl: comparableImageUrl(card.imageUrl) } : {}),
+    ...(card.thumbUrl ? { thumbUrl: comparableImageUrl(card.thumbUrl) } : {}),
+  };
 }
 
 export async function collectCardData(fetchPage: (offset: number) => Promise<CardDataPage>, progress: (completed: number, total: number) => void, signal: AbortSignal, gapMs = 1000): Promise<KardsCardRecord[]> {

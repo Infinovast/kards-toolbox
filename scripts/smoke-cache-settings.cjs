@@ -14,8 +14,8 @@ const fixtureCards = Array.from({ length: 110 }, (_, index) => {
   const cardId = `fixture_card_${index}`;
   return {
     id: index + 90000, cardId, importId, reserved: false,
-    imageUrl: `https://www.kardsplayer.com/images/card/v1/zh-Hans/${cardId}.png`,
-    thumbUrl: `https://www.kardsplayer.com/images/card/v1/zh-Hans/thumb/${cardId}.png`,
+    imageUrl: `https://www.kardsplayer.com/images/card/v53/zh-Hans/${cardId}.png`,
+    thumbUrl: `https://www.kardsplayer.com/images/card/v53/zh-Hans/thumb/${cardId}.png`,
     json: { id: cardId, import_id: importId, faction: 'Germany', type: 'infantry', rarity: 'Standard', set: 'Base',
       kredits: 1, operationCost: 1, attack: 1, defense: 1, attributes: [],
       title: { 'zh-Hans': `合成卡牌${index + 1}`, 'en-EN': `Fixture ${index + 1}` }, text: { 'zh-Hans': '' } },
@@ -87,6 +87,9 @@ async function seed(page, { count = 8, cached = 3, pending = true, withBatch = f
     for (const card of records.slice(0, cached)) for (const url of [card.imageUrl, card.thumbUrl]) {
       await store.setItem(`kards_card_image_v2_${card.importId}_${encodeURIComponent(url)}`, png);
     }
+    if (records[0]) for (const url of [records[0].imageUrl, records[0].thumbUrl]) {
+      await store.setItem(`kards_card_image_v2_${records[0].importId}_${encodeURIComponent(url.replace('/v53/', '/v54/'))}`, png);
+    }
     await store.setItem('deck_img_local_v1_fixture', png);
     await store.setItem('kards_card_image_v2_old_obsolete', png);
     if (withBatch) {
@@ -151,6 +154,9 @@ async function settingsTests(browser) {
     await page.reload();
     await page.getByRole('button', { name: '设置', exact: true }).click();
     const cache = page.getByRole('region', { name: '本地缓存', exact: true });
+    const versionSelect = cache.getByRole('combobox', { name: '卡图版本', exact: true });
+    await expect(versionSelect).toHaveAttribute('data-value', '53');
+    await expect(cache.getByText('3张 (v53)+1张 (v54)', { exact: true })).toHaveCount(2);
     await expect(cache.getByRole('button', { name: '刷新缓存清单', exact: true })).toHaveCount(0);
     const maintenance = cache.getByLabel('缓存维护', { exact: true });
     const summary = maintenance.locator(':scope > summary');
@@ -202,6 +208,44 @@ async function settingsTests(browser) {
     await expect(gridSection.locator('article')).toHaveCount(fixture.cached);
     await expect(gridSection.getByRole('navigation', { name: '分页', exact: true })).toBeVisible();
     result.checks.push('980/1280/1920 single statistics and filter rows, responsive grid, search and pagination inside maintenance');
+
+    await versionSelect.click();
+    const version54 = page.getByRole('option', { name: /v54 \(2026\/10\/15\) 卡牌平衡调整/ });
+    const versionMenu = page.locator('.custom-select-popover').last();
+    assert.ok((await versionMenu.boundingBox()).width >= 400, 'image version options use the expanded menu width');
+    await expect(version54).toContainText('【最新，汉化不完全】');
+    await version54.click();
+    await cancelDialog(page, versionSelect);
+    await expect(versionSelect).toHaveAttribute('data-value', '53');
+    await versionSelect.click();
+    await page.getByRole('option', { name: /v54 \(2026\/10\/15\) 卡牌平衡调整/ }).click();
+    await confirmDialog(page);
+    await expect(versionSelect).toHaveAttribute('data-value', '54');
+    await expect(gridSection.getByRole('button', { name: '已缓存（1）', exact: true })).toBeVisible();
+    await expect(cache.getByRole('button', { name: '删除非本版本大图', exact: true })).toBeVisible();
+    await expect(cache.getByRole('button', { name: '删除非本版本缩略图', exact: true })).toBeVisible();
+    await versionSelect.click();
+    await page.getByRole('option', { name: /v53 \(2026\/09\/10\) 火山环带迷你套装更新/ }).click();
+    await confirmDialog(page);
+    await expect(versionSelect).toHaveAttribute('data-value', '53');
+    const oldFull = cache.getByRole('button', { name: '删除非本版本大图', exact: true });
+    await oldFull.click();
+    await cancelDialog(page, oldFull);
+    await oldFull.click();
+    await confirmDialog(page);
+    const v54Full = `kards_card_image_v2_${fixtureCards[0].importId}_${encodeURIComponent(fixtureCards[0].imageUrl.replace('/v53/', '/v54/'))}`;
+    const v54Thumbnail = `kards_card_image_v2_${fixtureCards[0].importId}_${encodeURIComponent(fixtureCards[0].thumbUrl.replace('/v53/', '/v54/'))}`;
+    await expect.poll(() => read(page, v54Full)).toBeNull();
+    assert.equal(await read(page, v54Thumbnail), png, 'deleting the other-version full image leaves its thumbnail intact');
+    const oldThumbnail = cache.getByRole('button', { name: '删除非本版本缩略图', exact: true });
+    await oldThumbnail.click();
+    await cancelDialog(page, oldThumbnail);
+    await oldThumbnail.click();
+    await confirmDialog(page);
+    await expect.poll(() => read(page, v54Thumbnail)).toBeNull();
+    assert.equal(await read(page, `kards_card_image_v2_${fixtureCards[0].importId}_${encodeURIComponent(fixtureCards[0].imageUrl)}`), png, 'deleting the other image version preserves the selected version cache');
+    await expect(gridSection.getByRole('button', { name: `已缓存（${fixture.cached}）`, exact: true })).toBeVisible();
+    result.checks.push('v53 default, version choice details, switch confirmation and separate full/thumbnail cleanup preserve selected-version caches');
 
     await page.setViewportSize({ width: 1280, height: 820 });
     await summary.click();
@@ -298,6 +342,7 @@ async function batchTests(browser) {
     await pager.getByRole('button', { name: '下一页', exact: true }).click();
     await expect(pager).toHaveAttribute('data-page', '2');
     const start = cache.getByRole('button', { name: /^缓存未缓存卡图（/ });
+    const versionSelect = cache.getByRole('combobox', { name: '卡图版本', exact: true });
     await expect(start).toBeEnabled();
     await resetMutations(page);
     await start.click(); await cancelDialog(page, start);
@@ -306,6 +351,7 @@ async function batchTests(browser) {
     await page.evaluate(() => { window.__holdDownloads = true; });
     await start.click(); await confirmDialog(page);
     await expect.poll(() => page.evaluate(() => window.__imageRequests.length)).toBe(2);
+    await expect(versionSelect).toBeDisabled();
     assert.equal(await mutations(page, 'put', 'kards_card_image_batch_v1'), 1);
     await page.evaluate(async () => {
       (await import('/src/lib/imageDownloads.ts')).cancelImageDownload();
@@ -313,6 +359,7 @@ async function batchTests(browser) {
       window.__releaseDownloads.splice(0).forEach(resolve => resolve());
     });
     await expect(page.getByRole('region', { name: '卡图缓存下载进度', exact: true })).toContainText('缓存已停止');
+    await expect(versionSelect).toBeEnabled();
     result.checks.push('large cache batch cancel performs no work, confirm starts one synthetic batch');
 
     await page.getByRole('button', { name: '卡牌', exact: true }).click();

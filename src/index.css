@@ -551,6 +551,10 @@ button.glass-control:disabled { opacity: 0.4; }
 .custom-select-column .custom-select-icon { width: 18px; height: 18px; }
 .custom-select-column .custom-select-check { width: 12px; height: 12px; }
 .custom-select-option { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 7px 9px; border: 1px solid transparent; border-radius: 3px; color: var(--color-kards-text-muted); font-size: 13px; cursor: pointer; user-select: none; transition: color 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out; }
+.custom-select-option-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; line-height: 18px; }
+.custom-select-option-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.custom-select-option-copy > small { color: var(--color-kards-text-muted); font-size: 12px; line-height: 16px; }
+.card-image-version-capsule { min-width: 64px; min-height: 30px; padding: 4px 10px; border-radius: 9999px; }
 .custom-select-option[aria-selected="true"] { color: var(--color-kards-status); background: var(--color-kards-panel-hover); border-color: var(--color-kards-gold); }
 .custom-select-option:hover, .custom-select-option.is-active { color: var(--color-kards-text); background: var(--color-kards-panel-hover); }
 .custom-select-options:focus-visible .custom-select-option.is-active { outline: 2px solid var(--color-kards-gold); outline-offset: -2px; }

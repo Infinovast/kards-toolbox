@@ -1,3 +1,4 @@
+import { currentCardImageUrl, getCardImageVersion, type CardImageVersion } from '../lib/cardImageVersion';
 import { readCardDataStorage } from '../lib/cardDatabase';
 import { mergeWeatherCardRecords, validateCardRecords } from '../lib/cardData';
 
@@ -104,10 +105,10 @@ export function typeLabel(type?: string): string {
   return CARD_TYPES.find((item) => item.id === (type || '').toLowerCase())?.label || type || '未知';
 }
 
-export function cardImageUrl(card: KardsCardRecord, kind: CardImageKind = 'full'): string {
+export function cardImageUrl(card: KardsCardRecord, kind: CardImageKind = 'full', version: CardImageVersion = getCardImageVersion()): string {
   const source = kind === 'thumbnail' ? card.thumbUrl || card.imageUrl : card.imageUrl;
   if (source) {
-    const url = new URL(source, 'https://www.kardsplayer.com');
+    const url = new URL(currentCardImageUrl(source, version));
     // Card art has a single Chinese cache; translated data remains searchable.
     url.pathname = url.pathname.replace(/(\/card\/v\d+\/)[^/]+\//, '$1zh-Hans/');
     if (kind === 'thumbnail' && !card.thumbUrl) url.pathname = url.pathname.replace(/(\/card\/v\d+\/[^/]+\/)(?!thumb\/)/, '$1thumb/');
@@ -118,7 +119,7 @@ export function cardImageUrl(card: KardsCardRecord, kind: CardImageKind = 'full'
   if (kind === 'thumbnail') return '';
   const image = card.json.image;
   if (!image) return '';
-  const imagePath = `/images/card/v54/zh-Hans/${image}`
+  const imagePath = `/images/card/v${version}/zh-Hans/${image}`
     .split('/')
     .map((part, index) => index < 4 ? part : encodeURIComponent(part))
     .join('/');

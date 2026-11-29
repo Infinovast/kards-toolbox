@@ -7,6 +7,7 @@ import { cardDisplayTitle, factionLabel, type KardsCardRecord } from '../types/c
 import ReservedBadge from './ReservedBadge';
 import { RARITY_SLOTS } from './CardFace';
 import CardImageLoading from './CardImageLoading';
+import { useCardImageVersion } from '../lib/cardImageVersion';
 import { captureCardDetailOrigin, type CardDetailOrigin } from '../lib/cardDetailOrigin';
 import { cardFactionIcon, FACTION_ASSETS } from '../lib/assetCatalog';
 
@@ -115,6 +116,7 @@ export default function DeckCardStrip({ card, importId, count, enabled = true, c
   const isUnit = !!card && !['order', 'countermeasure'].includes((card.json.type || '').toLowerCase());
   const [source, setSource] = useState<string | null>();
   const [thumbnail, setThumbnail] = useState<string | null>();
+  const imageVersion = useCardImageVersion();
   const root = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<CSSProperties | null>(null);
   const previewBlocked = usePreviewDismissal(!!preview, () => setPreview(null));
@@ -145,7 +147,7 @@ export default function DeckCardStrip({ card, importId, count, enabled = true, c
     cacheCardImage(card).then(url => { if (active) setSource(url); }).catch(() => { if (active) setSource(null); });
     cacheCardImage(card, 'thumbnail').then(url => { if (active) setThumbnail(url); }).catch(() => { if (active) setThumbnail(null); });
     return () => { active = false; };
-  }, [card, enabled]);
+  }, [card, enabled, imageVersion]);
   return <div ref={root} tabIndex={card ? 0 : undefined} role={onClick ? 'button' : undefined} aria-label={`${title}，${count} 张`} className="deck-card-strip" data-deck-card-id={importId} data-nation={nation || 'Unknown'} data-preview={!!preview && enabled} style={{ '--strip-color': appearance.color, '--strip-text': appearance.darkText ? '#12130e' : '#fff9e8', '--rarity-color': (RARITY_SLOTS[card?.json.rarity || 'Standard'] || RARITY_SLOTS.Standard).color } as CSSProperties}
     onClick={event => {
       if (!enabled || !onClick || (event.target as HTMLElement).closest('.deck-card-controls')) return;

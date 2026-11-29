@@ -5,11 +5,32 @@ import { Kpak, hashPackKey, mimeForFile, normalizeAssetPath, packSalt, type Pack
 import { insideFile, validateImageReference } from './staticAssets';
 import { STATIC_PACK_FILE, cardImageIdentity, type LooseCardManifest, type CardImageReference } from '../src/lib/cacheBundleFormat';
 import { cardImageMime } from '../src/lib/cardImageDownload';
+import { DEFAULT_CARD_IMAGE_VERSION } from '../src/lib/cardImageVersions';
 export { Kpak, hashPackKey, normalizeAssetPath, packSalt, mimeForFile } from './kpak';
 export { cardImageIdentity, cardPackCacheKey } from '../src/lib/cacheBundleFormat';
 export { staticAssetMiddleware } from './staticMiddleware';
 export { validateImageReference } from './staticAssets';
 export { validateCardRecords } from '../src/lib/cardData';
+
+export function cardImageResourceVersion(url: string): number | undefined {
+  const match = new URL(url).pathname.match(/^\/images\/card\/v(\d+)\//);
+  return match ? Number(match[1]) : undefined;
+}
+
+export async function filterPackToDefaultCardImageVersion(file: string, salt = packSalt()) {
+  const pack = await Kpak.open(file, { salt, writable: true });
+  const obsoleteKeys: string[] = [];
+  let versionedImages = 0;
+  for (const [key, entry] of pack.entries) {
+    if (!entry.meta) continue;
+    const version = cardImageResourceVersion(entry.meta.url);
+    if (version === undefined) continue;
+    versionedImages++;
+    if (version !== DEFAULT_CARD_IMAGE_VERSION) obsoleteKeys.push(key);
+  }
+  if (obsoleteKeys.length) await pack.append([], obsoleteKeys);
+  return { version: DEFAULT_CARD_IMAGE_VERSION, versionedImages: versionedImages - obsoleteKeys.length, removedImages: obsoleteKeys.length };
+}
 
 export async function buildStaticPack(root: string, output = path.join(root, 'dist-packs', STATIC_PACK_FILE), salt = packSalt()) {
   const source = path.join(root, 'assets-private', 'static');
@@ -50,7 +71,11 @@ export async function buildLooseCardPack(directory: string, output: string, salt
       yield { key: hashPackKey(cardImageIdentity(meta), salt), meta, buffer, mime, updatedAt: image.updatedAt };
     }
   }
-  try { await pack.append(images()); await fs.rename(temporary, output); }
+  try {
+    await pack.append(images());
+    await filterPackToDefaultCardImageVersion(temporary, salt);
+    await fs.rename(temporary, output);
+  }
   finally { await fs.rm(temporary, { force: true }); }
   return output;
 }

@@ -72,7 +72,7 @@ with sync_playwright() as p:
     page.get_by_role('button', name='获取最新卡牌数据', exact=True).click()
     expect(page.get_by_text('当前 2 张 → 待更新 2 张 · 新增 0 / 修改 2 / 移除 0', exact=True)).to_be_visible()
     page.locator('details summary').first.click()
-    expect(page.get_by_role('rowheader', name='当前卡图地址', exact=True)).to_be_visible()
+    expect(page.get_by_role('rowheader', name='大图地址', exact=True)).to_be_visible()
     expect(page.get_by_role('rowheader', name='缩略图地址', exact=True)).to_be_visible()
     assert stored(page)['active']['cards'] == legacy
     page.get_by_role('button', name='应用更新', exact=True).click()

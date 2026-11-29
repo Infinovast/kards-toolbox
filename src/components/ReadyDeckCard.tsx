@@ -9,6 +9,7 @@ import { CARD_STRIP_NATIONS } from './DeckCardStrip';
 import { FilterIcon } from './CardFilterSelects';
 import { factionIcon } from '../lib/assetCatalog';
 import DeckRaritySummary from './DeckRaritySummary';
+import { useCardImageVersion } from '../lib/cardImageVersion';
 
 export default function ReadyDeckCard({ deck, cardsById, selected, onSelect }: {
   deck: ReadyDeck;
@@ -18,6 +19,7 @@ export default function ReadyDeckCard({ deck, cardsById, selected, onSelect }: {
 }) {
   const summary = useMemo(() => summarizeDeckCover(deck.code, cardsById), [deck.code, cardsById]);
   const [art, setArt] = useState('');
+  const imageVersion = useCardImageVersion();
   useEffect(() => {
     let active = true;
     setArt('');
@@ -25,7 +27,7 @@ export default function ReadyDeckCard({ deck, cardsById, selected, onSelect }: {
       if (active) setArt(source);
     }).catch(() => { });
     return () => { active = false; };
-  }, [summary.featured]);
+  }, [summary.featured, imageVersion]);
   const headquarters = defaultHeadquartersForNation(summary.mainNation);
   const appearance = CARD_STRIP_NATIONS[summary.mainNation] || CARD_STRIP_NATIONS.Neutral;
   const tallest = Math.max(1, ...summary.curve);

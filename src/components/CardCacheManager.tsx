@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Search, Trash2 } from 'lucide-react';
 import { cardDisplayTitle, type KardsCardRecord } from '../types/card';
-import { compactCardImageCache, deleteCachedImages, getCachedCardImage, readCardImageCache, useImageCacheInventoryRevision, type CardCacheEntry } from '../lib/cardImages';
+import { cardImageVersionFromCacheKey, compactCardImageCache, deleteCachedImages, getCachedCardImage, readCardImageCache, useImageCacheInventoryRevision, type CardCacheEntry } from '../lib/cardImages';
 import { startImageDownload, useImageDownload } from '../lib/imageDownloads';
 import { requestConfirmation } from '../lib/appDialogs';
 import { clearNewsImageCache, readNewsImageCache } from '../lib/newsImages';
@@ -9,6 +9,7 @@ import CustomSelect from './CustomSelect';
 import PageIndicator from './PageIndicator';
 import SearchClearButton from './SearchClearButton';
 import CardImageLoading from './CardImageLoading';
+import { CARD_IMAGE_VERSIONS, getCardImageVersion, setCardImageVersion, useCardImageVersion, type CardImageVersion } from '../lib/cardImageVersion';
 
 type CacheSnapshot = Awaited<ReturnType<typeof readCardImageCache>>;
 const labels = { cached: '已缓存', missing: '未缓存', failed: '缓存失败', running: '正在缓存' };
@@ -21,6 +22,7 @@ const storageSize = (bytes: number) => {
 
 export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }) {
   const revision = useImageCacheInventoryRevision();
+  const imageVersion = useCardImageVersion();
   const task = useImageDownload();
   const [snapshot, setSnapshot] = useState<CacheSnapshot>();
   const [newsCache, setNewsCache] = useState<Awaited<ReturnType<typeof readNewsImageCache>>>();
@@ -54,7 +56,7 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
       }
     }).catch(() => { if (active) { setSnapshot(undefined); setError('读取本地缓存清单失败，请重新读取。'); } });
     return () => { active = false; };
-  }, [cards, revision, readAttempt]);
+  }, [cards, revision, readAttempt, imageVersion]);
 
   useEffect(() => {
     let active = true;
@@ -148,22 +150,45 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
     catch (error) { setActionError(error instanceof Error ? error.message : '整理缓存失败'); }
     finally { setDeleting(false); pendingAction.current = false; }
   };
+  const changeImageVersion = async (value: string) => {
+    const next = Number(value) as CardImageVersion;
+    if (!CARD_IMAGE_VERSIONS.includes(next) || next === imageVersion) return;
+    if (!await requestConfirmation('改变卡图版本将优先应用原版本缓存，缺卡时需要重新下载卡图。确认继续吗？', { title: '切换卡图版本', confirmLabel: '继续' })) return;
+    setMessage(''); setActionError('');
+    setCardImageVersion(next);
+  };
+  const versionCount = (kind: 'full' | 'thumbnail') => {
+    if (!snapshot) return '—';
+    const counts = kind === 'full' ? snapshot.cachedFullByVersion : snapshot.cachedThumbnailByVersion;
+    const olderVersion = imageVersion === 53 ? 54 : 53;
+    if (counts[olderVersion] > 0) return `${counts[53].toLocaleString()}张 (v53)+${counts[54].toLocaleString()}张 (v54)`;
+    return `${(kind === 'full' ? snapshot.cachedFull : snapshot.cachedThumbnail).toLocaleString()} 张`;
+  };
   const imageStats = [
-    { label: '已缓存卡牌大图', spaceLabel: '卡牌大图占用空间', count: snapshot?.cachedFull, bytes: snapshot?.storageBytes.full, keys: snapshot?.imageKeys.full, deleteLabel: '全部卡牌大图', buttonText: '删除全部大图' },
-    { label: '已缓存卡牌缩略图', spaceLabel: '卡牌缩略图占用空间', count: snapshot?.cachedThumbnail, bytes: snapshot?.storageBytes.thumbnail, keys: snapshot?.imageKeys.thumbnail, deleteLabel: '全部卡牌缩略图', buttonText: '删除全部缩略图' },
-    { label: '已生成卡组图片', spaceLabel: '卡组图片占用空间', count: snapshot?.deckImages, bytes: snapshot?.storageBytes.deckImages, keys: snapshot?.deckImageEntries.map(entry => entry.key), deleteLabel: '全部卡组图片缓存', buttonText: '删除全部卡组图片' },
+    { label: '已缓存卡牌大图', spaceLabel: '卡牌大图占用空间', countText: versionCount('full'), bytes: snapshot?.storageBytes.full, keys: snapshot?.imageKeys.full, otherVersionKeys: snapshot?.imageKeys.full.filter(key => { const version = cardImageVersionFromCacheKey(key); return version !== undefined && version !== imageVersion; }), deleteLabel: '全部卡牌大图', buttonText: '删除全部大图', oldLabel: '非本版本大图', oldButton: '删除非本版本大图' },
+    { label: '已缓存卡牌缩略图', spaceLabel: '卡牌缩略图占用空间', countText: versionCount('thumbnail'), bytes: snapshot?.storageBytes.thumbnail, keys: snapshot?.imageKeys.thumbnail, otherVersionKeys: snapshot?.imageKeys.thumbnail.filter(key => { const version = cardImageVersionFromCacheKey(key); return version !== undefined && version !== imageVersion; }), deleteLabel: '全部卡牌缩略图', buttonText: '删除全部缩略图', oldLabel: '非本版本缩略图', oldButton: '删除非本版本缩略图' },
+    { label: '已生成卡组图片', spaceLabel: '卡组图片占用空间', countText: `${snapshot?.deckImages.toLocaleString() ?? '—'} 张`, bytes: snapshot?.storageBytes.deckImages, keys: snapshot?.deckImageEntries.map(entry => entry.key), deleteLabel: '全部卡组图片缓存', buttonText: '删除全部卡组图片' },
   ];
 
   return <section aria-label="本地缓存" className="mb-8 rounded-lg glass-panel p-5 md:p-6">
-    <h3 className="text-lg font-bold text-kards-text">本地缓存</h3>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="text-lg font-bold text-kards-text">本地缓存</h3>
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-kards-text-muted">卡图版本</span>
+        <CustomSelect label="卡图版本" value={String(imageVersion)} onChange={value => void changeImageVersion(value)} disabled={busy} popoverMinWidth={400} className="glass-control card-image-version-capsule" options={[
+          { value: '53', label: 'v53 (2026/09/10) 火山环带迷你套装更新', triggerLabel: 'v53', description: '汉化 100%' },
+          { value: '54', label: 'v54 (2026/10/15) 卡牌平衡调整', triggerLabel: 'v54', description: '最新，汉化不完全' },
+        ]} />
+      </div>
+    </div>
     <dl aria-label="缓存统计" className="mt-5 grid grid-cols-5 gap-3 text-xs lg:gap-6 lg:text-sm">
       <div className="min-w-0"><dt className="text-kards-text-muted">卡牌数据</dt><dd className="mt-2 text-base font-bold tabular-nums text-kards-text">{cards.length.toLocaleString()} <span className="text-xs font-normal">张</span></dd></div>
-      {imageStats.map(({ label, spaceLabel, count, bytes, keys, deleteLabel, buttonText }) => <div key={label} className="min-w-0">
+      {imageStats.map(({ label, spaceLabel, countText, bytes, keys, otherVersionKeys, deleteLabel, buttonText, oldLabel, oldButton }) => <div key={label} className="min-w-0">
         <dt className="text-kards-text-muted">{label}</dt>
         <dd className="mt-2">
-          <div className="text-base font-bold tabular-nums text-kards-text">{count?.toLocaleString() ?? '—'} <span className="text-xs font-normal">张</span></div>
+          <div className="text-sm font-bold tabular-nums text-kards-text">{countText}</div>
           <div className="mt-1 text-xs text-kards-text-muted" aria-label={spaceLabel}>{bytes === undefined ? '—' : storageSize(bytes)}</div>
-          <div className="mt-2">{deleteButton(keys ?? [], deleteLabel, buttonText)}</div>
+          <div className="mt-2 flex flex-col items-start gap-1">{deleteButton(keys ?? [], deleteLabel, buttonText)}{otherVersionKeys && otherVersionKeys.length > 0 && deleteButton(otherVersionKeys, oldLabel!, oldButton!)}</div>
         </dd>
       </div>)}
       <div className="min-w-0">
@@ -185,7 +210,6 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
     {message && <p role="status" className="mt-4 text-sm text-kards-text">{message}</p>}
     <details aria-label="缓存维护" onToggle={event => setMaintenanceOpen(event.currentTarget.open)} className="mt-4 border-y border-kards-border py-2 text-sm text-kards-text">
       <summary className="cursor-pointer py-1 text-kards-text-muted">缓存维护<span className="ml-2 text-xs">卡图网格、清理与空间整理</span></summary>
-      {!!snapshot?.unusedImageKeys.length && <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-kards-text-muted"><span>旧缓存与失败记录 · {snapshot.unusedImageKeys.length.toLocaleString()} 项</span>{deleteButton(snapshot.unusedImageKeys, '未使用的旧卡图缓存与失败记录', '清理旧缓存')}</div>}
       {window.kardsDesktop?.compactCardPack && <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-kards-text-muted"><span>可回收空间 {storageSize(snapshot?.packDeadBytes || 0)}</span><button type="button" disabled={!snapshot || busy || !snapshot.packDeadBytes} onClick={() => void compact()} className="rounded border border-kards-border px-2 py-1 text-kards-text disabled:opacity-40">整理卡图缓存</button></div>}
       {!!snapshot?.deckImageEntries.length && <details className="my-3 text-xs"><summary className="cursor-pointer py-1">已生成卡组图片列表（{snapshot.deckImages} 份）</summary>
         <div className="custom-scrollbar mt-2 max-h-64 overflow-y-auto">{snapshot.deckImageEntries.map(entry => <div key={entry.key} className="flex items-center justify-between gap-3 border-b border-kards-border py-2"><span className="min-w-0 break-all">{entry.name}</span><div className="shrink-0">{deleteButton([entry.key], `卡组“${entry.name}”的图片缓存`, '删除', false)}</div></div>)}</div>

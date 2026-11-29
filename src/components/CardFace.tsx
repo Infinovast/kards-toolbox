@@ -3,12 +3,14 @@ import { cacheCardImage } from '../lib/cardImages';
 import { RARITY_COUNT_IMAGES } from '../lib/assetCatalog';
 import { cardDisplayTitle, type KardsCardRecord } from '../types/card';
 import CardImageLoading from './CardImageLoading';
+import { useCardImageVersion } from '../lib/cardImageVersion';
 
 export function CardFace({ card, enabled = true, className = '', initialSource = '' }: {
   card: KardsCardRecord; enabled?: boolean; className?: string; initialSource?: string;
 }) {
   const [source, setSource] = useState(initialSource);
   const [failed, setFailed] = useState(false);
+  const imageVersion = useCardImageVersion();
   useEffect(() => {
     if (!enabled) return;
     let active = true;
@@ -16,7 +18,7 @@ export function CardFace({ card, enabled = true, className = '', initialSource =
     cacheCardImage(card).then(url => { if (active) setSource(url); })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [card, enabled, initialSource]);
+  }, [card, enabled, initialSource, imageVersion]);
   const title = cardDisplayTitle(card, 'zh-Hans');
   return source
     ? <img src={source} alt={title} className={`card-face ${className}`} />

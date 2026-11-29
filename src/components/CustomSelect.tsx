@@ -7,6 +7,7 @@ export interface SelectOption {
   label: string;
   triggerLabel?: string;
   labelClassName?: string;
+  description?: string;
   icon?: ReactNode;
   iconPosition?: 'start' | 'end';
   iconOnly?: boolean;
@@ -24,6 +25,7 @@ type Props = {
   className?: string;
   disabled?: boolean;
   layout?: 'list' | 'grid' | 'columns';
+  popoverMinWidth?: number;
   headingControl?: ReactNode;
 } & ({ multiple: true; value: string[]; onChange: (value: string[]) => void }
   | { multiple?: false; value: string; onChange: (value: string) => void });
@@ -32,7 +34,7 @@ type VisibleOption = { option: SelectOption; parentValue?: string };
 
 /** A shared, portalled select: no clipping inside sidebars or modal scroll areas. */
 export default function CustomSelect(props: Props) {
-  const { label, options, placeholder = label, className = '', disabled, layout = 'list' } = props;
+  const { label, options, placeholder = label, className = '', disabled, layout = 'list', popoverMinWidth } = props;
   const iconOnly = options.length > 0 && options.every(option => option.iconOnly);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -108,7 +110,8 @@ export default function CustomSelect(props: Props) {
       const above = rect.top - gap - margin;
       const upwards = below < 260 && above > below;
       const maxHeight = Math.max(80, Math.min(layout === 'columns' ? 500 : 420, upwards ? above : below));
-      const width = Math.min(window.innerWidth - margin * 2, layout === 'columns' ? popup.current.scrollWidth + 2 : Math.max(rect.width, iconOnly ? 216 : layout === 'grid' ? 300 : 232));
+      const defaultWidth = iconOnly ? 216 : layout === 'grid' ? 300 : 232;
+      const width = Math.min(window.innerWidth - margin * 2, layout === 'columns' ? popup.current.scrollWidth + 2 : Math.max(rect.width, popoverMinWidth ?? defaultWidth));
       const height = Math.min(popup.current.scrollHeight, maxHeight);
       setPosition({ width, maxHeight, left: Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin)), top: upwards ? Math.max(margin, rect.top - height - gap) : rect.bottom + gap });
     };
@@ -119,7 +122,7 @@ export default function CustomSelect(props: Props) {
     const observer = new ResizeObserver(place);
     if (trigger.current) observer.observe(trigger.current);
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', scroll, true); observer.disconnect(); };
-  }, [open, layout, expandedOptions, iconOnly]);
+  }, [open, layout, expandedOptions, iconOnly, popoverMinWidth]);
 
   useLayoutEffect(() => {
     // The initial measurement pass is hidden; focus only after it becomes visible.
@@ -224,11 +227,11 @@ export default function CustomSelect(props: Props) {
             const chosen = isSelected(item.value);
             return <div key={item.value} className={`custom-select-option-wrap ${hasChildren ? `has-children ${chosen ? 'is-group-selected' : ''}` : ''}`}>
               <div className={hasChildren ? 'custom-select-nested-option-row' : ''}>
-                <div id={`${id}-${index}`} role="option" aria-label={item.label} aria-selected={chosen} aria-disabled={item.disabled || undefined} data-value={item.value}
+                <div id={`${id}-${index}`} role="option" aria-label={item.description ? `${item.label}，${item.description}` : item.label} aria-selected={chosen} aria-disabled={item.disabled || undefined} data-value={item.value}
                   className={`custom-select-option ${index === active ? 'is-active' : ''} ${item.iconOnly ? 'is-icon-only' : ''} ${hasChildren ? 'custom-select-option-parent' : ''} ${parentValue ? 'custom-select-option-child' : ''}`} title={item.label}
                   onPointerMove={() => { if (!item.disabled) setActive(index); }} onMouseDown={event => event.preventDefault()} onClick={() => { choose(item); if (props.multiple) list.current?.focus(); }}>
                   {item.icon && item.iconPosition !== 'end' && <span className="custom-select-icon" aria-hidden="true">{item.icon}</span>}
-                  <span className={item.iconOnly ? 'sr-only' : `min-w-0 flex-1 truncate ${item.labelClassName || ''}`}>{item.label}</span>
+                  {item.iconOnly ? <span className="sr-only">{item.label}</span> : item.description ? <span className={`custom-select-option-copy ${item.labelClassName || ''}`}><span>{item.label}</span><small>{item.description}</small></span> : <span className={`min-w-0 flex-1 truncate ${item.labelClassName || ''}`}>{item.label}</span>}
                   {item.icon && item.iconPosition === 'end' && <span className="custom-select-icon" aria-hidden="true">{item.icon}</span>}
                   {!item.iconOnly && <Check aria-hidden="true" className={`custom-select-check h-3.5 w-3.5 shrink-0 ${chosen ? '' : 'invisible'}`} />}
                 </div>

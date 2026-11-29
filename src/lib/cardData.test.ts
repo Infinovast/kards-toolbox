@@ -47,8 +47,8 @@ const baseWeather = mergedWeather.filter(card => ['blue_sky', 'gale', 'mist', 'c
 assert.equal(baseWeather.length, 12);
 for (const card of baseWeather) {
   const original = records.find(record => record.cardId === card.cardId)!;
-  assert.equal(card.imageUrl, original.imageUrl, `${card.cardId} retains its original full art`);
-  assert.equal(card.thumbUrl, original.thumbUrl, `${card.cardId} retains its original thumbnail`);
+  assert.equal(card.imageUrl, original.imageUrl, `${card.cardId} retains the source full-art address`);
+  assert.equal(card.thumbUrl, original.thumbUrl, `${card.cardId} retains the source thumbnail address`);
 }
 assert.deepEqual(mergeWeatherCardRecords(mergedWeather), mergedWeather, 'supplement merging is idempotent');
 const legacyWeather = mergedWeather.map(card => baseWeather.some(base => base.cardId === card.cardId) ? {
@@ -121,7 +121,10 @@ await fetchKardsComCardPage(0, (async (url, options) => {
 const relocated = structuredClone(local);
 relocated[0].imageUrl = relocated[0].imageUrl.replace('/v53/', '/v55/');
 relocated[0].thumbUrl = relocated[0].thumbUrl.replace('/v53/', '/v55/');
-assert.deepEqual(compareCardData(local, relocated)[0].fields.map(field => field.field), ['imageUrl', 'thumbUrl']);
+assert.equal(compareCardData(local, relocated).length, 0, 'resource version changes do not appear as card-data differences');
+const renamedImage = structuredClone(local);
+renamedImage[0].imageUrl = renamedImage[0].imageUrl.replace('.avif', '.updated.avif');
+assert.deepEqual(compareCardData(local, renamedImage)[0].fields.map(field => field.field), ['imageUrl'], 'image path changes beyond the resource version remain visible');
 assert.equal(normalizeCardRecord({ ...local[0], imageUrl: new URL(local[0].imageUrl).pathname }).imageUrl, local[0].imageUrl);
 for (const url of ['https://example.com/images/card/v53/zh-Hans/card.avif', '/images/card/unknown/card.avif', '']) {
   assert.throws(() => normalizeCardRecord({ ...local[0], imageUrl: url }), /卡图地址/);

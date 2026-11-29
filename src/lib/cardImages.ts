@@ -1,6 +1,7 @@
 import localforage from 'localforage';
 import { useSyncExternalStore } from 'react';
 import { cardImageUrl, type CardImageKind, type KardsCardRecord } from '../types/card';
+import { CARD_IMAGE_VERSIONS, getCardImageVersion, subscribeCardImageVersion, type CardImageVersion } from './cardImageVersion';
 import { downloadCardImage } from './cardImageDownload';
 import { weatherCardFamily } from './weatherCards';
 import { cardPackCacheKey, readCardPackCacheKey, type CardImageMetadata, type CardImageReference } from './cacheBundleFormat';
@@ -66,6 +67,7 @@ function changed() {
   timer = setTimeout(() => { timer = undefined; revision++; listeners.forEach(listener => listener()); }, 150);
 }
 export const useCardImageCacheRevision = () => useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => revision);
+subscribeCardImageVersion(() => changed());
 const loadFailures = () => failuresLoaded ||= localforage.getItem<Record<string, ImageFailure>>(FAILURE_KEY).then(value => { failures = value || {}; }).catch(error => { failuresLoaded = undefined; throw error; });
 async function recordResult(key: string, error?: unknown) {
   try {
@@ -90,7 +92,7 @@ function loadBundledImages() {
   }).catch(error => { bundledImages = undefined; throw error; });
 }
 
-async function imageReference(card: KardsCardRecord, kind: CardImageKind) {
+async function imageReference(card: KardsCardRecord, kind: CardImageKind, version: CardImageVersion = getCardImageVersion()) {
   let imageCard = card;
   let resolutionError: unknown;
   if (kind === 'thumbnail' && !card.thumbUrl && !card.imageUrl) {
@@ -99,21 +101,25 @@ async function imageReference(card: KardsCardRecord, kind: CardImageKind) {
       if (bundled?.importId === card.importId) imageCard = bundled;
     } catch (error) { resolutionError = error; }
   }
-  const url = cardImageUrl(imageCard, kind);
+  const url = cardImageUrl(imageCard, kind, version);
   // Weather forms share the base thumbnail file and download, while keeping
   // their own full artwork. Use a stable family ID even after local ID allocation.
   const importId = kind === 'thumbnail' ? weatherCardFamily(card.cardId)?.thumbnailImportId || card.importId : card.importId;
-  const key = imageCard.imageUrl || imageCard.thumbUrl || kind === 'thumbnail'
+  const key = url || kind === 'thumbnail'
     ? `kards_card_image_v2_${importId}_${encodeURIComponent(url || `missing-thumbnail:${card.cardId}:zh-Hans:current`)}`
     : `kards_card_image_v1_54_zh-Hans_${card.importId}`;
+  const legacyKey = kind === 'full' && !imageCard.imageUrl && !imageCard.thumbUrl
+    ? `kards_card_image_v1_54_zh-Hans_${card.importId}` : undefined;
   const ref: CardImageReference = { cardId: kind === 'thumbnail' ? weatherCardFamily(card.cardId)?.baseId || card.cardId : card.cardId, variant: kind === 'thumbnail' ? 'thumb' : 'full', url };
-  return { key: desktopPack() && url ? cardPackCacheKey(ref) : key, url, resolutionError, ref };
+  return { key: desktopPack() && url ? cardPackCacheKey(ref) : key, legacyKey, url, resolutionError, ref };
 }
 
 export async function getCachedCardImage(card: KardsCardRecord, kind: CardImageKind = 'full'): Promise<string | null> {
-  const { key, ref } = await imageReference(card, kind);
+  const { key, legacyKey, ref } = await imageReference(card, kind);
   if (desktopPack()) { await initializeCardImageIndex(); const image = packIndex.get(key); return image ? protocolImageUrl(ref, image.updatedAt) : null; }
-  return localforage.getItem<string>(key);
+  const image = await localforage.getItem<string>(key);
+  if (image || getCardImageVersion() !== 54 || !legacyKey) return image;
+  return localforage.getItem<string>(legacyKey);
 }
 
 export async function getCardImageFailureAttempts(card: KardsCardRecord) {
@@ -123,7 +129,7 @@ export async function getCardImageFailureAttempts(card: KardsCardRecord) {
 }
 
 async function cacheImageSource(card: KardsCardRecord, kind: CardImageKind): Promise<string> {
-  const { key, url, resolutionError, ref } = await imageReference(card, kind);
+  const { key, legacyKey, url, resolutionError, ref } = await imageReference(card, kind);
   if (deleting) throw new Error('正在删除缓存，请稍后重试');
   const running = inflight.get(key);
   if (running) return running;
@@ -182,6 +188,20 @@ function imageCacheKind(key: string): CardImageKind | null {
   return /^kards_card_image_v1_\d+_[^_]+_/.test(key) ? 'full' : null;
 }
 
+export function cardImageVersionFromCacheKey(key: string): number | undefined {
+  const packReference = readCardPackCacheKey(key);
+  const imageUrl = packReference?.url || key.match(/^kards_card_image_v2_[^_]*_(.+)$/)?.[1];
+  if (imageUrl) {
+    try {
+      const url = packReference ? new URL(imageUrl) : new URL(decodeURIComponent(imageUrl), 'https://www.kardsplayer.com');
+      const match = url.pathname.match(/\/images\/card\/v(\d+)\//);
+      if (match) return Number(match[1]);
+    } catch { return undefined; }
+  }
+  const legacyVersion = key.match(/^kards_card_image_v1_(\d+)_/)?.[1];
+  return legacyVersion ? Number(legacyVersion) : undefined;
+}
+
 export async function deleteCachedImages(keys: string[]) {
   if (deleting || inflight.size) throw new Error('请等待卡图缓存任务结束后再删除');
   const selected = [...new Set(keys)];
@@ -215,8 +235,8 @@ export async function readCardImageCache(cards: KardsCardRecord[]) {
   const allStoredKeys = desktopPack() ? [...storedKeys.filter(key => !/^kards_card_image_v[12]_/.test(key)), ...packIndex.keys()] : storedKeys;
   const keys = new Set(allStoredKeys);
   const entries: CardCacheEntry[] = refs.map(({ card, full, thumbnail }) => {
-    const status = (key: string): CardCacheEntry['full'] => ({ key, ...(keys.has(key) ? { status: 'cached' as const } : inflight.has(key) ? { status: 'running' as const } : failures[key] ? { status: 'failed' as const, error: failures[key] } : { status: 'missing' as const }) });
-    const parts = { full: status(full.key), thumbnail: status(thumbnail.key) };
+    const status = (reference: { key: string; legacyKey?: string }): CardCacheEntry['full'] => ({ key: reference.key, ...(keys.has(reference.key) || (getCardImageVersion() === 54 && !!reference.legacyKey && keys.has(reference.legacyKey)) ? { status: 'cached' as const } : inflight.has(reference.key) ? { status: 'running' as const } : failures[reference.key] ? { status: 'failed' as const, error: failures[reference.key] } : { status: 'missing' as const }) });
+    const parts = { full: status(full), thumbnail: status(thumbnail) };
     return { card, ...parts, status: parts.full.status === 'cached' && parts.thumbnail.status === 'cached' ? 'cached' : parts.full.status === 'failed' || parts.thumbnail.status === 'failed' ? 'failed' : 'missing' };
   });
   const imageKeys: Record<CardImageKind, string[]> = { full: [], thumbnail: [] };
@@ -241,7 +261,14 @@ export async function readCardImageCache(cards: KardsCardRecord[]) {
     const image = await localforage.getItem<unknown>(key);
     if (typeof image === 'string') storageBytes[kind] += new Blob([image]).size;
   }
-  return { entries, batch, imageKeys, unusedImageKeys, cachedFull: cachedCards('full'), cachedThumbnail: cachedCards('thumbnail'), deckImages: deckImageEntries.length, deckImageEntries, storageBytes, downloading: inflight.size > 0, recordError, packDeadBytes, packFileBytes };
+  const versionedEntries = await Promise.all(CARD_IMAGE_VERSIONS.map(async version => ({ version, refs: await Promise.all(cards.map(async card => ({ card, full: await imageReference(card, 'full', version), thumbnail: await imageReference(card, 'thumbnail', version) }))) })));
+  const countCached = (version: CardImageVersion, kind: CardImageKind) => {
+    const refs = versionedEntries.find(entry => entry.version === version)!.refs;
+    return new Set(refs.filter(ref => keys.has(ref[kind].key) || (version === 54 && !!ref[kind].legacyKey && keys.has(ref[kind].legacyKey))).map(ref => ref.card.cardId)).size;
+  };
+  const cachedFullByVersion = Object.fromEntries(CARD_IMAGE_VERSIONS.map(version => [version, countCached(version, 'full')])) as Record<CardImageVersion, number>;
+  const cachedThumbnailByVersion = Object.fromEntries(CARD_IMAGE_VERSIONS.map(version => [version, countCached(version, 'thumbnail')])) as Record<CardImageVersion, number>;
+  return { entries, batch, imageKeys, unusedImageKeys, cachedFull: cachedCards('full'), cachedThumbnail: cachedCards('thumbnail'), cachedFullByVersion, cachedThumbnailByVersion, deckImages: deckImageEntries.length, deckImageEntries, storageBytes, downloading: inflight.size > 0, recordError, packDeadBytes, packFileBytes };
 }
 
 export async function compactCardImageCache() {

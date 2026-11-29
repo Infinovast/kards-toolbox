@@ -8,10 +8,9 @@ import { compareCardData, type CardFieldChange } from '../lib/cardData';
 import type { CardDataSource } from '../lib/cardData';
 import { applyCardData, cancelCardDataCheck, checkCardData, deleteDownloadedCardData, initializeCardDataSync, rollbackCardData, useCardDataSync } from '../lib/cardDataSync';
 import { requestConfirmation } from '../lib/appDialogs';
+import { CARD_IMAGE_RELEASE_DATE, CARD_IMAGE_VERSION } from '../lib/cardImageVersion';
 
-const CARD_DATA_VERSION = 'v53 (2026/09/11)';
-
-const labels: Record<string, string> = { cardId: '卡牌标识', imageUrl: '当前卡图地址', thumbUrl: '缩略图地址', reserved: '预备状态', title: '卡名', text: '卡牌文本', description: '描述', kredits: '费用', attack: '攻击力', defense: '防御力', rarity: '稀有度', faction: '阵营', type: '类型', set: '扩展包', image: '卡图路径', attributes: '词条与衍生关系', operationCost: '行动费用', can_create: '衍生卡', exile: '流亡', permanent_pool: '常驻卡池', id: '卡牌标识', import_id: '卡组码 ID' };
+const labels: Record<string, string> = { cardId: '卡牌标识', imageUrl: '大图地址', thumbUrl: '缩略图地址', reserved: '预备状态', title: '卡名', text: '卡牌文本', description: '描述', kredits: '费用', attack: '攻击力', defense: '防御力', rarity: '稀有度', faction: '阵营', type: '类型', set: '扩展包', image: '卡图路径', attributes: '词条与衍生关系', operationCost: '行动费用', can_create: '衍生卡', exile: '流亡', permanent_pool: '常驻卡池', id: '卡牌标识', import_id: '卡组码 ID' };
 const kindLabels = { added: '新增', changed: '修改', removed: '移除' };
 function fieldName(path: string) { const [field, ...rest] = path.split('.'); return `${labels[field] || field}${rest.length ? `（${rest.join('.')}）` : ''}`; }
 function valueText(value: unknown) {
@@ -72,7 +71,7 @@ export default function CardDataUpdater({ cards, onApplied }: { cards: KardsCard
     </div>
     <dl className="mt-3 grid grid-cols-2 gap-x-5 gap-y-2 border-t border-kards-border pt-3 text-xs md:grid-cols-5">
       <div><dt className="text-kards-text-muted">当前牌库</dt><dd className="mt-1 text-kards-text">{cards.length.toLocaleString()} 张 ({sourceLabel(sync.stored.active?.source)})</dd></div>
-      <div><dt className="text-kards-text-muted">数据版本</dt><dd className="mt-1 text-kards-text">{CARD_DATA_VERSION}</dd></div>
+      <div><dt className="text-kards-text-muted">最新卡图版本</dt><dd className="mt-1 text-kards-text">v{CARD_IMAGE_VERSION} ({CARD_IMAGE_RELEASE_DATE})</dd></div>
       <div><dt className="text-kards-text-muted">最近获取</dt><dd className="mt-1 text-kards-text">{timeText(sync.stored.lastCheckedAt)}</dd></div>
       <div><dt className="text-kards-text-muted">最近应用</dt><dd className="mt-1 text-kards-text">{timeText(sync.stored.active?.appliedAt)}</dd></div>
       <div><dt className="text-kards-text-muted">更新来源</dt><dd className="mt-1 text-kards-text">{source === 'kardscom' ? 'kards.com' : 'kardsplayer.com'}</dd></div>
@@ -95,20 +94,25 @@ export default function CardDataUpdater({ cards, onApplied }: { cards: KardsCard
         <div><h4 className="font-bold text-kards-text">新旧数据对比</h4><div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-kards-text-muted"><span>{cards.length.toLocaleString()} → {pending.cards.length.toLocaleString()} 张</span>{Object.entries(kindLabels).map(([value, label]) => <span key={value} className="rounded border border-kards-border px-2 py-1">{label} {counts[value]}</span>)}</div><time dateTime={pending.fetchedAt} className="mt-2 block text-xs text-kards-text-muted">{timeText(pending.fetchedAt)}</time></div>
         <button onClick={apply} disabled={busy || !changes.length || sync.status !== 'ready'} className="rounded bg-kards-accent px-5 py-2 text-sm font-bold text-white disabled:opacity-40">{sync.status === 'applying' ? '正在应用…' : '应用更新'}</button>
       </div>
-      {!changes.length ? <p className="mt-4 text-sm text-kards-text">两份数据一致，无需更新。</p> : <>
-        <div className="my-4 flex flex-wrap gap-3">
-          <CustomSelect label="数据对比类型" value={kind} onChange={setKind} options={[{ value: 'all', label: `全部差异（${changes.length}）` }, ...Object.entries(kindLabels).map(([value, label]) => ({ value, label: `${label}（${counts[value]}）` }))]} />
-          <div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-kards-text-muted" /><input aria-label="搜索数据差异" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && query && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); setQuery(''); } }} placeholder="搜索卡名或编号" className="w-full rounded border border-kards-border bg-kards-input-bg py-2 pl-9 pr-9 text-sm text-kards-text" /><SearchClearButton label="清除数据差异搜索" value={query} onClear={() => setQuery('')} /></div>
-        </div>
-        <div className="divide-y divide-kards-border border-y border-kards-border">
-          {filtered.slice((page - 1) * 30, page * 30).map(change => <details key={change.cardId} className="py-1">
-            <summary className="cursor-pointer py-3 text-sm text-kards-text"><span className="mr-3 text-kards-status">{kindLabels[change.kind]}</span><span className="font-bold">{cardDisplayTitle(change.after || change.before!, 'zh-Hans')}</span><span className="ml-3 text-xs text-kards-text-muted">{change.importId || '无'} · {change.fields.length} 项差异</span></summary>
-            <div className="custom-scrollbar overflow-x-auto pb-3"><table className="w-full table-fixed text-left text-xs"><thead><tr className="border-b border-kards-border text-kards-text-muted"><th className="w-1/4 px-2 py-2">属性</th><th className="px-2 py-2">当前数据</th><th className="px-2 py-2">待更新数据</th></tr></thead><tbody>{change.fields.map((field: CardFieldChange) => <tr key={field.field} className="border-b border-kards-border align-top text-kards-text"><th className="break-words px-2 py-2 font-normal">{fieldName(field.field)}</th><td className="whitespace-pre-wrap break-words px-2 py-2">{valueText(field.before)}</td><td className="whitespace-pre-wrap break-words px-2 py-2">{valueText(field.after)}</td></tr>)}</tbody></table></div>
-          </details>)}
-          {!filtered.length && <p className="py-6 text-sm text-kards-text-muted">没有符合条件的差异</p>}
-        </div>
-        <div className="mt-4"><PageIndicator page={page} pageCount={Math.max(1, Math.ceil(filtered.length / 30))} onChange={setPage} /></div>
-      </>}
+      {!changes.length ? <p className="mt-4 text-sm text-kards-text">两份数据一致，无需更新。</p> : (
+        <details key={pending.fetchedAt} className="mt-4 border-t border-kards-border pt-2 text-sm">
+          <summary className="cursor-pointer py-2 text-kards-text-muted">差异明细（{changes.length} 项）</summary>
+          <div className="pt-2">
+            <div className="my-4 flex flex-wrap gap-3">
+              <CustomSelect label="数据对比类型" value={kind} onChange={setKind} options={[{ value: 'all', label: `全部差异（${changes.length}）` }, ...Object.entries(kindLabels).map(([value, label]) => ({ value, label: `${label}（${counts[value]}）` }))]} />
+              <div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-kards-text-muted" /><input aria-label="搜索数据差异" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && query && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); setQuery(''); } }} placeholder="搜索卡名或编号" className="w-full rounded border border-kards-border bg-kards-input-bg py-2 pl-9 pr-9 text-sm text-kards-text" /><SearchClearButton label="清除数据差异搜索" value={query} onClear={() => setQuery('')} /></div>
+            </div>
+            <div className="divide-y divide-kards-border border-y border-kards-border">
+              {filtered.slice((page - 1) * 30, page * 30).map(change => <details key={change.cardId} className="py-1">
+                <summary className="cursor-pointer py-3 text-sm text-kards-text"><span className="mr-3 text-kards-status">{kindLabels[change.kind]}</span><span className="font-bold">{cardDisplayTitle(change.after || change.before!, 'zh-Hans')}</span><span className="ml-3 text-xs text-kards-text-muted">{change.importId || '无'} · {change.fields.length} 项差异</span></summary>
+                <div className="custom-scrollbar overflow-x-auto pb-3"><table className="w-full table-fixed text-left text-xs"><thead><tr className="border-b border-kards-border text-kards-text-muted"><th className="w-1/4 px-2 py-2">属性</th><th className="px-2 py-2">当前数据</th><th className="px-2 py-2">待更新数据</th></tr></thead><tbody>{change.fields.map((field: CardFieldChange) => <tr key={field.field} className="border-b border-kards-border align-top text-kards-text"><th className="break-words px-2 py-2 font-normal">{fieldName(field.field)}</th><td className="whitespace-pre-wrap break-words px-2 py-2">{valueText(field.before)}</td><td className="whitespace-pre-wrap break-words px-2 py-2">{valueText(field.after)}</td></tr>)}</tbody></table></div>
+              </details>)}
+              {!filtered.length && <p className="py-6 text-sm text-kards-text-muted">没有符合条件的差异</p>}
+            </div>
+            <div className="mt-4"><PageIndicator page={page} pageCount={Math.max(1, Math.ceil(filtered.length / 30))} onChange={setPage} /></div>
+          </div>
+        </details>
+      )}
     </div>}
   </section>;
 }
