@@ -9,6 +9,8 @@ import { defaultDeckName } from './deckName';
 import { factionIcon, LOGOS, RARITY_ICONS } from './assetCatalog';
 import { summarizeDeckCosts } from './deckCostCurve';
 import { DECK_BACKGROUND_BLUR, DECK_BACKGROUND_TINT, DECK_STATISTICS_POSITION, deckHeaderTitle, deckStatisticsSvg } from './deckRenderHeader';
+import { clipCardArtworkCorners } from './cardArtworkCanvas';
+import { weatherCardFamily } from './weatherCards';
 
 async function imageDataUrl(url: string): Promise<string> {
   if (url.startsWith('data:')) return url;
@@ -40,7 +42,7 @@ export async function renderDeckImage(code: string, cards: KardsCardRecord[], ti
     })),
   };
   if (nativeRender) return nativeRender(request);
-  return renderCanvasImage(request);
+  return renderCanvasImage(request, alternateArt);
 }
 
 function drawWordmark(ctx: CanvasRenderingContext2D, logo: HTMLImageElement) {
@@ -69,7 +71,7 @@ function drawWordmark(ctx: CanvasRenderingContext2D, logo: HTMLImageElement) {
   ctx.drawImage(logo, left * unitX, top * unitY, width, height, 60, 24, width * 130 / height, 130);
 }
 
-async function renderCanvasImage(request: DeckRenderRequest) {
+async function renderCanvasImage(request: DeckRenderRequest, alternateArt?: ReadonlyMap<string, string>) {
   const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => { const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => resolve(img); img.onerror = () => reject(new Error('无法读取卡组图片资源')); img.src = src; });
   const total = request.cards.reduce((sum, card) => sum + card.count, 0);
   if (!total || total > 999) throw new Error('生图支持 1—999 张可用牌');
@@ -114,13 +116,20 @@ async function renderCanvasImage(request: DeckRenderRequest) {
   let position = 0;
   const illustrations = await Promise.all(request.cards.map(async card => ({
     ...card, image: card.image ? await load(card.image).catch(() => null) : null,
+    roundCorners: !!card.cardId && !alternateArt?.get(card.cardId) && !weatherCardFamily(card.cardId),
   })));
   const headquartersImage = selectedHeadquarters || (bunkerImage ? await load(bunkerImage).catch(() => null) : null);
-  for (const card of [...illustrations, { id: 'HQ', name: '地堡', count: 1, image: headquartersImage }]) {
+  for (const card of [...illustrations, { id: 'HQ', name: '地堡', count: 1, image: headquartersImage, roundCorners: false }]) {
     const image = card.image;
     for (let n = 0; n < card.count; n++, position++) {
       const x = 60 + position % cols * (thumbW + gap), y = top + Math.floor(position / cols) * (thumbH + gap);
-      if (image) { const scale = Math.max(thumbW / image.width, thumbH / image.height), sw = thumbW / scale, sh = thumbH / scale; ctx.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, thumbW, thumbH); }
+      if (image) {
+        const scale = Math.max(thumbW / image.width, thumbH / image.height), sw = thumbW / scale, sh = thumbH / scale;
+        ctx.save();
+        if (card.roundCorners) clipCardArtworkCorners(ctx, x, y, thumbW, thumbH);
+        ctx.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, thumbW, thumbH);
+        ctx.restore();
+      }
       else {
         ctx.fillStyle = '#e6e1d4'; ctx.fillRect(x, y, thumbW, thumbH);
         ctx.textAlign = 'center';

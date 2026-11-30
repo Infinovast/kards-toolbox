@@ -159,7 +159,7 @@ with sync_playwright() as p:
     download.value.save_as(backup_path)
     backup = json.loads(backup_path.read_text(encoding="utf-8"))
     assert backup["app"] == "kards-toolbox"
-    assert any(key.startswith("deck_img_local_v1_") for key in backup["data"])
+    assert any(key.startswith("deck_img_local_v2_") for key in backup["data"])
     assert not any(key.startswith("kards_card_image_") for key in backup["data"])
     assert backup["data"]["kards_decks"][0]["notes"].startswith("离线测试备注")
     page.get_by_role("button", name="保存并返回", exact=True).click()

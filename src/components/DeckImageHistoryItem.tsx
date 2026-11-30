@@ -16,10 +16,11 @@ async function thumbnail(source: string): Promise<string> {
   return canvas.toDataURL('image/webp', 0.8);
 }
 
-export default function DeckImageHistoryItem({ code, name, selected, revision, renderMini, onSelect }: {
-  code: string; name: string; selected: boolean; revision: number; renderMini: () => Promise<string>; onSelect: () => void;
+export default function DeckImageHistoryItem({ code, name, selected, revision, renderFull, renderMini, onSelect }: {
+  code: string; name: string; selected: boolean; revision: number; renderFull: () => Promise<string>; renderMini: () => Promise<string>; onSelect: () => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
+  const fullRenderer = useRef(renderFull); fullRenderer.current = renderFull;
   const miniRenderer = useRef(renderMini); miniRenderer.current = renderMini;
   const [images, setImages] = useState<{ full?: string; mini?: string }>({});
   const [loading, setLoading] = useState(true);
@@ -31,15 +32,18 @@ export default function DeckImageHistoryItem({ code, name, selected, revision, r
       if (started) return;
       started = true;
       try {
-        const [full, cachedMini] = await Promise.all([readDeckImage(code), readDeckImage(code, 'mini')]);
-        if (cancelled || !full) return;
+        const [cachedFull, cachedMini] = await Promise.all([readDeckImage(code), readDeckImage(code, 'mini')]);
+        if (cancelled) return;
+        const full = cachedFull || await fullRenderer.current();
+        if (cancelled) return;
         const fullThumb = await thumbnail(full);
+        if (!cachedFull && !cancelled) await saveDeckImage(code, full);
         if (!cancelled) setImages({ full: fullThumb });
         const mini = cachedMini || await miniRenderer.current();
         if (cancelled) return;
         const miniThumb = await thumbnail(mini);
+        if ((!cachedMini || !cachedFull) && !cancelled) await saveDeckImage(code, mini, 'mini');
         if (!cancelled) setImages({ full: fullThumb, mini: miniThumb });
-        if (!cachedMini && !cancelled) await saveDeckImage(code, mini, 'mini');
       } catch { /* A failed thumbnail does not prevent opening the cached deck. */ }
       finally { if (!cancelled) setLoading(false); }
     };

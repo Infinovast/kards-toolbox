@@ -10,6 +10,7 @@ import CustomSelect from './CustomSelect';
 import PageIndicator from './PageIndicator';
 import SearchClearButton from './SearchClearButton';
 import CardImageLoading from './CardImageLoading';
+import { CardArtwork } from './CardFace';
 import { CARD_IMAGE_VERSIONS, getCardImageVersion, setCardImageVersion, useCardImageVersion, type CardImageVersion } from '../lib/cardImageVersion';
 
 type CacheSnapshot = Awaited<ReturnType<typeof readCardImageCache>>;
@@ -264,7 +265,9 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
             return <article key={entry.card.cardId} className="min-w-0 rounded border border-kards-border bg-kards-panel/40 p-1.5">
               <div className="mb-1 flex items-center gap-1"><h5 className="min-w-0 flex-1 truncate text-xs font-bold text-kards-text" title={`${title} · ${entry.card.cardId}`}>{title}</h5><button type="button" aria-label={`删除${title}的卡图和缩略图`} title="删除卡图和缩略图" disabled={busy || !parts.some(part => part.cache.status === 'cached' || part.cache.status === 'failed')} onClick={() => void remove([entry.full.key, entry.thumbnail.key], `${title}的卡图和缩略图`, false)} className="shrink-0 rounded p-1 text-kards-text-muted hover:bg-kards-panel-hover hover:text-red-600 dark:hover:text-red-400 disabled:opacity-40"><Trash2 className="h-3 w-3" /></button></div>
               <div className="grid grid-cols-2 gap-1">{parts.map(part => <div key={part.key} aria-label={`${title} ${part.label}：${labels[part.cache.status]}`} title={part.cache.error ? `${part.label}：${part.cache.error.message} · ${new Date(part.cache.error.at).toLocaleString('zh-CN', { hour12: false })}` : `${part.label}：${labels[part.cache.status]}`} className="flex h-24 min-w-0 items-center justify-center bg-black/10">
-                {part.cache.status === 'cached' && part.image ? <img src={part.image} alt={`${title} ${part.label}`} loading="lazy" className="h-full w-full object-contain" />
+                {part.cache.status === 'cached' && part.image ? part.key === 'full'
+                  ? <CardArtwork cardId={entry.card.cardId} src={part.image} alt={`${title} ${part.label}`} loading="lazy" className="max-h-full max-w-full" />
+                  : <img src={part.image} alt={`${title} ${part.label}`} loading="lazy" className="h-full w-full object-contain" />
                   : part.cache.status === 'cached' && part.image === undefined ? <CardImageLoading label={`正在读取${part.label}`} />
                     : <span className={`px-1 text-center text-xs ${part.cache.status === 'failed' ? 'text-red-600 dark:text-red-400' : 'text-kards-text-muted'}`}>{part.cache.status === 'cached' ? '读取失败' : labels[part.cache.status]}</span>}
               </div>)}</div>

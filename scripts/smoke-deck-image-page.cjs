@@ -17,7 +17,7 @@ async function main() {
       window.kardsDesktop = { readClipboardText: async () => window.__testClipboard, setTheme: async () => {} };
       const put = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function(value, key) {
-        if (window.__failImageSave && String(key).startsWith('deck_img_local_v1_')) throw new DOMException('Test disk full', 'QuotaExceededError');
+        if (window.__failImageSave && String(key).startsWith('deck_img_local_v2_')) throw new DOMException('Test disk full', 'QuotaExceededError');
         return put.call(this, value, key);
       };
       const getContext = HTMLCanvasElement.prototype.getContext;
@@ -41,7 +41,7 @@ async function main() {
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const codeA = '%%31|3X5C6BhHm6qCqDrktFvhwJx5;66nwx0x3;3f4p6x7e7l;5Z';
     const codeB = '%%14|9s;;lV;', legacyCode = '%%11|9s;;;';
-    const key = code => `deck_img_local_v1_${code}`;
+    const key = code => `deck_img_local_v2_${code}`;
     const read = code => page.evaluate(key => window.__store(key), key(code));
     const clipboard = async text => {
       await page.evaluate(text => { window.__testClipboard = text; }, text);
@@ -121,7 +121,7 @@ async function main() {
     await clipboard(`剪贴板生图\n${codeA}`);
     await expect(input).toHaveValue(codeB); // Unchanged clipboard must not replace manual edits.
 
-    // An older cache has only a full image. History must show it verbatim and generate the mini.
+    // A legacy full image is refreshed by the current full and mini renderers.
     await page.evaluate(async ({ code, image }) => {
       await window.__store(`deck_img_local_v1_${code}`, image, true);
       await window.__store('deck_img_local_v1_invalid', image, true);
@@ -134,7 +134,8 @@ async function main() {
     assert.equal(await history.evaluate(element => getComputedStyle(element).borderRadius), '9px');
     await history.getByRole('button').filter({ hasText: legacyCode }).click();
     await expect(input).toHaveValue(legacyCode); await waitImages();
-    assert.equal(await full.getAttribute('src'), imageA);
+    assert.notEqual(await full.getAttribute('src'), imageA);
+    assert.equal(await read(legacyCode), await full.getAttribute('src'));
     await page.getByRole('button', { name: '历史记录', exact: true }).click();
     await history.getByRole('button').filter({ hasText: codeA }).click();
     await waitImages();

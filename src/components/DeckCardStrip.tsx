@@ -5,7 +5,7 @@ import { cacheCardImage } from '../lib/cardImages';
 import { headquartersForDeck, type HeadquartersAsset } from '../lib/cardAssets';
 import { cardDisplayTitle, factionLabel, type KardsCardRecord } from '../types/card';
 import ReservedBadge from './ReservedBadge';
-import { RARITY_SLOTS } from './CardFace';
+import { CardArtwork, RARITY_SLOTS } from './CardFace';
 import CardImageLoading from './CardImageLoading';
 import { useCardImageVersion } from '../lib/cardImageVersion';
 import { captureCardDetailOrigin, type CardDetailOrigin } from '../lib/cardDetailOrigin';
@@ -178,7 +178,7 @@ export default function DeckCardStrip({ card, importId, count, enabled = true, c
     <span className="deck-card-count" aria-label={`${count} 张`}><span className="deck-card-count-number">{count}</span></span>
     {controls && <div className="deck-card-controls">{controls}</div>}
     {card && enabled && preview && createPortal(<div role="tooltip" aria-label={`${title}卡牌大图`} className="deck-card-preview glass-panel" style={preview}>
-      {source ? <img className="card-face" src={source} alt={title} /> : <div className="card-face card-face-placeholder">
+      {source ? <CardArtwork cardId={card.cardId} className="card-face" src={source} alt={title} /> : <div className="card-face card-face-placeholder">
         {source === undefined ? <CardImageLoading label={`正在载入${title}的卡图`} /> : <span>{title}<br />卡图暂不可用</span>}
       </div>}
     </div>, document.body)}

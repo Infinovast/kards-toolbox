@@ -258,7 +258,11 @@ export default function DeckImagePage({ cards, decks, existingDecks, tablecloth:
               : !history.length ? <p className="p-4 text-sm text-kards-text-muted">暂无生图记录，生成卡组图后会自动保存到这里。</p>
                 : <ul className="space-y-2">{history.map(code => <li key={code}>
                   <DeckImageHistoryItem code={code} name={decks.find(deck => deck.code === code)?.name || deckTitle(code)} selected={parsed.code === code} revision={historyRevision}
-                    renderMini={async () => {
+                    renderFull={async () => {
+                      const deck = decks.find(deck => deck.code === code) || { code, name: deckTitle(code) };
+                      const { background, cardBackId } = imageOptions(deck, tablecloth, customCategories, tableclothOverride);
+                      return renderDeckImage(code, cards, deck.name, background, deck.headquartersId, 40, cardBackId, alternateArtByDeck.get(code));
+                    }} renderMini={async () => {
                       const deck = decks.find(deck => deck.code === code) || { code, name: deckTitle(code) };
                       const { background, cardBackUrl, cardBackId } = imageOptions(deck, tablecloth, customCategories, tableclothOverride);
                       return renderDeckMiniImage(code, cards, deck.name, background, deck.headquartersId, cardBackUrl, cardBackId, alternateArtByDeck.get(code));

@@ -103,8 +103,8 @@ Go 桌面层 → 固定数据源、图片下载、文件对话框、剪贴板
 | 桌面完整图与缩略图 | 由桌面缓存接口管理 | 不包含 |
 | 浏览器完整图与缩略图 | IndexedDB 的 `kards_card_image_v2_` 前缀 | 不包含 |
 | 下载失败与最近批次 | `kards_card_image_failures_v1`、`kards_card_image_batch_v1` | 不包含 |
-| 卡组生图缓存 | `deck_img_local_v1_` 前缀 | 包含 |
-| 迷你分享图缓存 | `deck_img_mini_v1_` 前缀 | 包含 |
+| 卡组生图缓存 | `deck_img_local_v2_` 前缀 | 包含 |
+| 迷你分享图缓存 | `deck_img_mini_v2_` 前缀 | 包含 |
 
 用户数据目录为 `%APPDATA%\kards-toolbox`，可通过环境变量 `KARDS_USER_DATA_DIR` 指定隔离目录。WebView2 的 IndexedDB 位于其中的 `webview2/` 子目录；即使沿用同一数据根目录，也不会自动读取或迁移 Electron 的 IndexedDB。卡组和设置需先在原版应用中导出用户备份，再在新版应用中导入。用户备份只包括卡组、设置和其他在表中标注的用户数据。现有 `packs/cards.kpak` 可直接复用，兼容卡图包也可作为 `cards.kpak` 放到 EXE 旁边，在新数据目录中导入。
 

@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { cacheCardImage } from '../lib/cardImages';
 import { RARITY_COUNT_IMAGES } from '../lib/assetCatalog';
 import { cardDisplayTitle, type KardsCardRecord } from '../types/card';
 import CardImageLoading from './CardImageLoading';
 import { useCardImageVersion } from '../lib/cardImageVersion';
+import { weatherCardFamily } from '../lib/weatherCards';
+
+export function CardArtwork({ cardId, className, ...props }: ComponentProps<'img'> & { cardId: string }) {
+  return <img {...props} className={weatherCardFamily(cardId) ? className : `card-artwork-rounded ${className ?? ''}`} />;
+}
 
 export function CardFace({ card, enabled = true, className = '', initialSource = '' }: {
   card: KardsCardRecord; enabled?: boolean; className?: string; initialSource?: string;
@@ -21,7 +26,7 @@ export function CardFace({ card, enabled = true, className = '', initialSource =
   }, [card, enabled, initialSource, imageVersion]);
   const title = cardDisplayTitle(card, 'zh-Hans');
   return source
-    ? <img src={source} alt={title} className={`card-face ${className}`} />
+    ? <CardArtwork cardId={card.cardId} src={source} alt={title} className={`card-face ${className}`} />
     : <div className={`card-face card-face-placeholder ${className}`}>
       {failed ? <span>{title}<br />卡图暂不可用</span> : enabled && <CardImageLoading label={`正在载入${title}的卡图`} />}
     </div>;

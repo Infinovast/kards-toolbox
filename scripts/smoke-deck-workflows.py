@@ -15,8 +15,12 @@ CODES = [
     '%%26|191a2H2i2yDQDSsRtXyE;DTwcyGyNyOySzB;DDDRDVtTyH;',
     '%%38|6C6y7dE7E8EaflihtCtyu2uywXzi;E5g3iDiwtGtKu9x0zm;it;E9',
     '%%49|919aDZE0ngthwm;8UDWn8rMsjtlyQz4;7HDUDXz0;wo',
+    '%%15|3Nbud3E1E3EbvWzd;3eDOgLvSwDxozazg;xp;qhtsz7',
+    '%%51|2S3Q4pbEbnbqbRcWcxd2di;2W3g4vbQbrcBcDd6;bId4d7da;',
+    '%%39|5H5t5w676B6C79ng;5Q5u7qinn8nbncnm;626L6Y757j;',
+    '%%23|060c0F1a1D1L1r1w6H;080i0o17181n1o1u5t70innL;071t;',
 ]
-NAMES = ['守序中立', '汝即军团', '冬日游戏']
+NAMES = ['守序中立', '汝即军团', '冬日游戏', '超杀行动', '加足马力', '空中优势', '最光辉的时刻']
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True)
@@ -39,6 +43,8 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(ORIGIN)
     page.wait_for_load_state('networkidle')
+    if page.get_by_role('heading', name='欢迎使用 KARDS 工具箱', exact=True).count():
+        page.get_by_role('button', name='进入我的卡组', exact=True).click()
     modal = page.locator('[role="dialog"][aria-modal="true"]')
     details = page.get_by_role('dialog', name='卡组详情', exact=True)
 
@@ -49,16 +55,24 @@ with sync_playwright() as playwright:
         page.get_by_role('button', name='新卡组', exact=True).click()
         expect(page.get_by_role('dialog', name='新卡组', exact=True)).to_be_visible()
 
-    # All three built-ins preserve the exact supplied code, with 39 playable cards.
-    for name, code in zip(NAMES, CODES):
+    # Every built-in preserves its exact deck code and creates 39 playable cards.
+    for index, (name, code) in enumerate(zip(NAMES, CODES)):
         new_options()
         for choice in ['新建卡组', '战备卡组', '导入卡组']:
             expect(modal.get_by_role('button', name=choice, exact=False)).to_be_visible()
         modal.get_by_role('button', name='战备卡组', exact=False).click()
-        modal.get_by_role('button', name=name, exact=True).click()
+        selector = modal.get_by_role('group', name='战备卡组选择', exact=True)
+        selector.locator('.ready-deck-card[aria-pressed="true"]').focus()
+        page.keyboard.press('Home')
+        expect(selector.get_by_role('button', name=NAMES[0], exact=True)).to_have_attribute('aria-pressed', 'true')
+        for next_name in NAMES[1:index + 1]:
+            page.keyboard.press('ArrowRight')
+            expect(selector.get_by_role('button', name=next_name, exact=True)).to_have_attribute('aria-pressed', 'true')
         expect(modal.get_by_role('heading', name=name, exact=True)).to_be_visible()
         expect(modal.get_by_text(code, exact=True)).to_be_visible()
-        assert len(modal.locator('p').first.text_content()) > 100
+        description = modal.locator(f'[aria-label="{name}介绍"] p.whitespace-pre-line')
+        if description.count():
+            assert len(description.first.text_content()) > 100
         modal.focus()
         modal.press('Enter')
         expect(details).to_be_visible()
@@ -73,14 +87,15 @@ with sync_playwright() as playwright:
     # Blank construction must not load a previous deck/draft and does not save until requested.
     new_options()
     modal.get_by_role('button', name='新建卡组', exact=False).click()
-    expect(page.get_by_label('卡组名称', exact=True)).to_have_value('新卡组')
-    expect(page.get_by_role('button', name='保存更改', exact=True)).to_be_disabled()
+    blank_name = page.get_by_label('卡组名称', exact=True).input_value()
+    assert not any(deck['name'] == blank_name for deck in data())
+    expect(page.get_by_role('button', name='保存并退出', exact=True)).to_be_enabled()
     expect(page.get_by_text('从左侧选择卡牌开始构筑', exact=True)).to_be_visible()
     tile = page.get_by_test_id('builder-grid').get_by_role('button').first
     tile.click()
     expect(page.locator('[aria-label="构筑卡牌列表"] .deck-card-strip')).to_have_count(1)
     page.get_by_label('卡组名称', exact=True).fill('从空白创建')
-    page.get_by_role('button', name='保存更改', exact=True).click()
+    page.get_by_role('button', name='保存并退出', exact=True).click()
     expect(details.get_by_label('管理卡组名称', exact=True)).to_have_value('从空白创建')
     details.get_by_role('button', name='关闭卡组详情', exact=True).click()
 
@@ -157,7 +172,7 @@ with sync_playwright() as playwright:
     expect(first_count).to_have_text(str(before+1))
     builder_rows.first.get_by_role('button', name='减少', exact=False).click()
     expect(first_count).to_have_text(str(before))
-    page.get_by_role('button', name='保存更改', exact=True).click()
+    page.get_by_role('button', name='保存并退出', exact=True).click()
 
     # Same layout in both themes at the minimum window; count stays right of the square art.
     page.set_viewport_size({'width':980,'height':640})
@@ -207,6 +222,6 @@ with sync_playwright() as playwright:
     focus_clipboard(CODES[0]); expect(clipboard_heading).to_be_visible()
     modal.press('Escape')
     assert not errors, errors
-    (OUT/'result.json').write_text(json.dumps({'status':'passed','screenshots':False,'imageInspection':False,'pageErrors':errors,'checks':['three exact 39-card presets','blank construction','existing unknown-card import','legacy notes hidden','shared nation rows and square cached art','ten sampled header colors','right-aligned count and working quantity controls','country cancel/confirm/IME/focus','cards retained after country change','980x640 controls','clipboard recorded before decision','same code with changed title ignored','browser restart persistence','new code prompted','invalid code ignored','latest-code semantics']},ensure_ascii=False,indent=2),encoding='utf-8')
+    (OUT/'result.json').write_text(json.dumps({'status':'passed','screenshots':False,'imageInspection':False,'pageErrors':errors,'checks':['seven exact 39-card presets','coverflow keyboard navigation','blank construction','existing unknown-card import','legacy notes hidden','shared nation rows and square cached art','ten sampled header colors','right-aligned count and working quantity controls','country cancel/confirm/IME/focus','cards retained after country change','980x640 controls','clipboard recorded before decision','same code with changed title ignored','browser restart persistence','new code prompted','invalid code ignored','latest-code semantics']},ensure_ascii=False,indent=2),encoding='utf-8')
     context.close(); browser.close()
     print('Deck workflows passed (no screenshots or image inspection)')

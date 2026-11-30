@@ -24,6 +24,36 @@ export const READY_DECKS = [
     description: '这套卡组旨在平衡手牌与桌面上的行动。您有很多与行动花费相关的卡牌，尤其是蓝色军团和激励部队。他们能帮您抢占先机，压倒对手。卡兹曼团特别灵活，您可以将其用作轻巧的闪击单位，也可以故意提高其行动花费以获取收益。\n您的美国盟友将为您的整体战略提供各式组件，尤其是是强势的第 116 步兵团。它能将任何步兵变成恐怖战力，后劲十足。',
     code: '%%15|3Nbud3E1E3EbvWzd;3eDOgLvSwDxozazg;xp;qhtsz7',
   },
+  {
+    name: '加足马力',
+    cardBackId: 'cardback-065',
+    description: '你有许多廉价、好斗的单位，它们可以在开局就占据前线展开攻势。一旦前线在手，直到敌人溃败都不要停止施压。\n您的德国盟友为您提供了额外的进攻性单位，还有其他解牌与前线增益。',
+    code: '%%51|2S3Q4pbEbnbqbRcWcxd2di;2W3g4vbQbrcBcDd6;bId4d7da;',
+  },
+  {
+    name: '空中优势',
+    cardBackId: 'cardback-049',
+    description: '前期拖住敌人，直到您强大的空军部队飞上天空。使用扎实的守护保护总部和空军。\n您的芬兰盟友将参与驻防，为敌人准备一些惊喜。',
+    code: '%%39|5H5t5w676B6C79ng;5Q5u7qinn8nbncnm;626L6Y757j;',
+  },
+  {
+    name: '最光辉的时刻',
+    cardBackId: 'cardback-011',
+    description: '快速让低费空军单位加入战场，给敌方总部剃头。拖延敌人的同时提升我方部队，快速获得胜利。\n盟国日本提供更多空军可以使用。',
+    code: '%%23|060c0F1a1D1L1r1w6H;080i0o17181n1o1u5t70innL;071t;',
+  },
+  {
+    name: '粉碎日',
+    cardBackId: 'cardback-041',
+    description: '用小单位和解场过渡早期，后期用火炮接管战场碾压敌人。\n您的苏联盟友提供了优质单位和额外解牌。',
+    code: '%%14|2W2X3m3V4E4n4p4r4s9a;2U3h4B4d4g888L8X9knv;43444q;',
+  },
+  {
+    name: '全面战争',
+    cardBackId: 'cardback-060',
+    description: '开局就要保持进攻性，使敌人处于压力之下。不要担心友方总部承受的伤害。\n波兰提供了强大的单位，若陷入持久战，它们可以弥补您的短板。',
+    code: '%%48|7N8c8g8S949k9xmk;7P8U999eiJiLjpml;7H9m9tgbiX;',
+  }
 ] as const;
 
 export type ReadyDeck = typeof READY_DECKS[number];

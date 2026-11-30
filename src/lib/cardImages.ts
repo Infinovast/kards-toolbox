@@ -248,7 +248,7 @@ export async function readCardImageCache(cards: KardsCardRecord[]) {
   const currentKeys = new Set(refs.flatMap(ref => [ref.full.key, ref.thumbnail.key]));
   const unusedImageKeys = [...imageKeys.full, ...imageKeys.thumbnail].filter(key => !currentKeys.has(key));
   const cachedCards = (kind: CardImageKind) => new Set(entries.filter(entry => entry[kind].status === 'cached').map(entry => entry.card.cardId)).size;
-  const deckImageEntries = storedKeys.filter(key => key.startsWith('deck_img_')).map(key => ({ key, name: decks?.find(deck => key === `deck_img_local_v1_${deck.code}` || key === `deck_img_${deck.code}`)?.name || key.replace(/^deck_img_(local_v1_)?/, '') }));
+  const deckImageEntries = storedKeys.filter(key => key.startsWith('deck_img_')).map(key => ({ key, name: decks?.find(deck => key === `deck_img_local_v1_${deck.code}` || key === `deck_img_local_v2_${deck.code}` || key === `deck_img_${deck.code}`)?.name || key.replace(/^deck_img_(local_v\d+_)?/, '') }));
   const storageBytes = { full: 0, thumbnail: 0, deckImages: 0 };
   if (desktopPack()) {
     for (const image of packIndex.values()) storageBytes[image.variant === 'thumb' ? 'thumbnail' : 'full'] += image.size;

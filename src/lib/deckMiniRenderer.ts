@@ -6,6 +6,8 @@ import { summarizeDeckCover } from './deckCover';
 import { deckQrSvg } from './deckImageCode';
 import { getCachedCardImage } from './cardImages';
 import { defaultDeckName } from './deckName';
+import { clipCardArtworkCorners } from './cardArtworkCanvas';
+import { weatherCardFamily } from './weatherCards';
 
 const WIDTH = 342, HEIGHT = 242, RESOLUTION = 4;
 
@@ -20,19 +22,31 @@ export async function renderDeckMiniImage(code: string, cards: KardsCardRecord[]
   // The mini export has one card face, so it shows the most recently selected artwork.
   const selectedArt = alternateArt?.size ? [...alternateArt.values()].at(-1) : undefined;
   const featuredArt = selectedArt || (summary.featured ? await getCachedCardImage(summary.featured) : null);
-  const [wallpaper, mainIcon, allyIcon, back, front] = await Promise.all([
+  const [wallpaper, mainIcon, allyIcon, back, featuredImage] = await Promise.all([
     load(background || DEFAULT_TABLECLOTH), load(factionIcon(summary.mainNation, 'white')),
     load(factionIcon(summary.allyNation, 'white')),
     load(cardBackForDeck({ ...summary, cardBackUrl })),
-    load(featuredArt || headquarters!.image).catch(() => load(headquarters!.image)),
+    featuredArt ? load(featuredArt).catch(() => null) : null,
   ]);
+  let front: HTMLImageElement | HTMLCanvasElement = featuredImage || await load(headquarters!.image);
+  if (featuredImage && !selectedArt && summary.featured && !weatherCardFamily(summary.featured.cardId)) {
+    // Clip before compositing so the shadow follows the transparent card outline.
+    const artwork = document.createElement('canvas');
+    artwork.width = featuredImage.naturalWidth;
+    artwork.height = featuredImage.naturalHeight;
+    const artContext = artwork.getContext('2d');
+    if (!artContext) throw new Error('无法创建卡图画布');
+    clipCardArtworkCorners(artContext, 0, 0, artwork.width, artwork.height);
+    artContext.drawImage(featuredImage, 0, 0);
+    front = artwork;
+  }
   const canvas = document.createElement('canvas'); canvas.width = WIDTH * RESOLUTION; canvas.height = HEIGHT * RESOLUTION;
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('无法创建迷你分享图');
   ctx.scale(RESOLUTION, RESOLUTION);
   ctx.imageSmoothingQuality = 'high';
-  const contain = (image: HTMLImageElement, x: number, y: number, width: number, height: number) => {
-    const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
-    const fittedWidth = image.naturalWidth * scale, fittedHeight = image.naturalHeight * scale;
+  const contain = (image: HTMLImageElement | HTMLCanvasElement, x: number, y: number, width: number, height: number) => {
+    const scale = Math.min(width / image.width, height / image.height);
+    const fittedWidth = image.width * scale, fittedHeight = image.height * scale;
     ctx.drawImage(image, x + (width - fittedWidth) / 2, y + (height - fittedHeight) / 2, fittedWidth, fittedHeight);
   };
   const appearance = FACTION_ASSETS[summary.mainNation] || FACTION_ASSETS.Neutral;
@@ -66,7 +80,7 @@ export async function renderDeckMiniImage(code: string, cards: KardsCardRecord[]
     ctx.font = '9px Arial, sans-serif'; ctx.fillText(cost === 7 ? '7+' : String(cost), x + 3, baseline + 12);
   });
   ctx.strokeStyle = '#e1dcc5'; ctx.beginPath(); ctx.moveTo(16, baseline); ctx.lineTo(172, baseline); ctx.stroke();
-  const drawCard = (image: HTMLImageElement, x: number, y: number, width: number, rotation: number) => {
+  const drawCard = (image: HTMLImageElement | HTMLCanvasElement, x: number, y: number, width: number, rotation: number) => {
     const height = width * 867 / 618;
     ctx.save(); ctx.translate(x, y); ctx.rotate(rotation); ctx.shadowColor = 'rgba(0, 0, 0, 0.45)'; ctx.shadowBlur = 4 * RESOLUTION; ctx.shadowOffsetY = 4 * RESOLUTION;
     contain(image, -width / 2, -height / 2, width, height); ctx.restore();
