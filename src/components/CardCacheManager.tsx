@@ -5,6 +5,7 @@ import { cardImageVersionFromCacheKey, compactCardImageCache, deleteCachedImages
 import { startImageDownload, useImageDownload } from '../lib/imageDownloads';
 import { requestConfirmation } from '../lib/appDialogs';
 import { clearNewsImageCache, readNewsImageCache } from '../lib/newsImages';
+import { weatherCardFamily } from '../lib/weatherCards';
 import CustomSelect from './CustomSelect';
 import PageIndicator from './PageIndicator';
 import SearchClearButton from './SearchClearButton';
@@ -160,9 +161,18 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
   const versionCount = (kind: 'full' | 'thumbnail') => {
     if (!snapshot) return '—';
     const counts = kind === 'full' ? snapshot.cachedFullByVersion : snapshot.cachedThumbnailByVersion;
-    const olderVersion = imageVersion === 53 ? 54 : 53;
-    if (counts[olderVersion] > 0) return `${counts[53].toLocaleString()}张 (v53)+${counts[54].toLocaleString()}张 (v54)`;
-    return `${(kind === 'full' ? snapshot.cachedFull : snapshot.cachedThumbnail).toLocaleString()} 张`;
+    const currentCount = kind === 'full' ? snapshot.cachedFull : snapshot.cachedThumbnail;
+    const versions = CARD_IMAGE_VERSIONS.filter(version => version === imageVersion || counts[version] > 0);
+    if (versions.length === 1) return `${currentCount.toLocaleString()} 张`;
+    const sharedCount = kind === 'full' ? new Set(snapshot.entries
+      .filter(({ card, full }) => full.status === 'cached' && weatherCardFamily(card.cardId)?.variant)
+      .map(({ card }) => card.cardId)).size : 0;
+    const parts = versions.map(version => {
+      const count = version === imageVersion ? currentCount - sharedCount : counts[version];
+      return `${count.toLocaleString()}张 (v${version})`;
+    });
+    if (sharedCount) parts.push(`${sharedCount.toLocaleString()}张 (通用)`);
+    return parts.join('+');
   };
   const imageStats = [
     { label: '已缓存卡牌大图', spaceLabel: '卡牌大图占用空间', countText: versionCount('full'), bytes: snapshot?.storageBytes.full, keys: snapshot?.imageKeys.full, otherVersionKeys: snapshot?.imageKeys.full.filter(key => { const version = cardImageVersionFromCacheKey(key); return version !== undefined && version !== imageVersion; }), deleteLabel: '全部卡牌大图', buttonText: '删除全部大图', oldLabel: '非本版本大图', oldButton: '删除非本版本大图' },
@@ -176,7 +186,9 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
       <div className="flex items-center gap-2">
         <span className="text-xs text-kards-text-muted">卡图版本</span>
         <CustomSelect label="卡图版本" value={String(imageVersion)} onChange={value => void changeImageVersion(value)} disabled={busy} popoverMinWidth={400} className="glass-control card-image-version-capsule" options={[
-          { value: '53', label: 'v53 (2026/09/10) 火山环带迷你套装更新', triggerLabel: 'v53', description: '汉化 100%' },
+          { value: '51', label: 'v51 (2026/06/11) 澳新风暴扩展包上线', triggerLabel: 'v51', description: '旧版，汉化 100%' },
+          { value: '52', label: 'v52 (2026/07/02) 卡牌平衡调整', triggerLabel: 'v52', description: '旧版，汉化 100%' },
+          { value: '53', label: 'v53 (2026/09/10) 火山环带迷你套装上线', triggerLabel: 'v53', description: '当前稳定版，汉化 100%' },
           { value: '54', label: 'v54 (2026/10/15) 卡牌平衡调整', triggerLabel: 'v54', description: '最新，汉化不完全' },
         ]} />
       </div>

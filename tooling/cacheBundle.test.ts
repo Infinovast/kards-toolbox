@@ -63,7 +63,6 @@ try {
 
   const cardPackFile = path.join(root, 'card-versions.kpak');
   const cardPack = await Kpak.open(cardPackFile, { salt, writable: true, create: true });
-  const otherImageVersion = CARD_IMAGE_VERSIONS.find(version => version !== DEFAULT_CARD_IMAGE_VERSION)!;
   const cardImages = CARD_IMAGE_VERSIONS.flatMap(version => [
     { cardId: 'sample', variant: 'full' as const, version },
     { cardId: 'sample', variant: 'thumb' as const, version },
@@ -79,9 +78,9 @@ try {
   ]);
   const versionStats = await filterPackToDefaultCardImageVersion(cardPackFile, salt);
   const defaultCardPack = await Kpak.open(cardPackFile, { salt });
-  assert.deepEqual(versionStats, { version: DEFAULT_CARD_IMAGE_VERSION, versionedImages: 2, removedImages: 2 });
+  assert.deepEqual(versionStats, { version: DEFAULT_CARD_IMAGE_VERSION, versionedImages: 2, removedImages: cardImages.length - 2 });
   assert.equal(defaultCardPack.entries.size, 3, 'packaging keeps default-version artwork and unversioned weather images');
-  assert.ok([...defaultCardPack.entries.values()].every(entry => !entry.meta || !entry.meta.url.includes(`/card/v${otherImageVersion}/`)));
+  assert.ok([...defaultCardPack.entries.values()].every(entry => entry.meta?.url === weather.url || entry.meta?.url.includes(`/card/v${DEFAULT_CARD_IMAGE_VERSION}/`)));
   assert.ok([...defaultCardPack.entries.values()].some(entry => entry.meta?.url === weather.url));
 
   const mixedSource = path.join(root, 'mixed-source.kpak');
@@ -105,7 +104,7 @@ try {
   const staged = await Kpak.open(stagedOutput, { salt });
   const unchangedSource = await Kpak.open(mixedSource, { salt });
   assert.equal(staged.entries.size, 2, 'the packaging entry point stages only the configured default-version card images');
-  assert.equal(unchangedSource.entries.size, 4, 'staging leaves the source cache pack untouched');
+  assert.equal(unchangedSource.entries.size, cardImages.length, 'staging leaves the source cache pack untouched');
 
   const looseCards = path.join(root, 'loose-cards');
   await fs.mkdir(looseCards);

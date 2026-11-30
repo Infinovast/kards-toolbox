@@ -264,7 +264,11 @@ export async function readCardImageCache(cards: KardsCardRecord[]) {
   const versionedEntries = await Promise.all(CARD_IMAGE_VERSIONS.map(async version => ({ version, refs: await Promise.all(cards.map(async card => ({ card, full: await imageReference(card, 'full', version), thumbnail: await imageReference(card, 'thumbnail', version) }))) })));
   const countCached = (version: CardImageVersion, kind: CardImageKind) => {
     const refs = versionedEntries.find(entry => entry.version === version)!.refs;
-    return new Set(refs.filter(ref => keys.has(ref[kind].key) || (version === 54 && !!ref[kind].legacyKey && keys.has(ref[kind].legacyKey))).map(ref => ref.card.cardId)).size;
+    return new Set(refs.filter(ref => {
+      const { key, legacyKey } = ref[kind];
+      return (keys.has(key) && cardImageVersionFromCacheKey(key) === version)
+        || (version === 54 && !!legacyKey && keys.has(legacyKey));
+    }).map(ref => ref.card.cardId)).size;
   };
   const cachedFullByVersion = Object.fromEntries(CARD_IMAGE_VERSIONS.map(version => [version, countCached(version, 'full')])) as Record<CardImageVersion, number>;
   const cachedThumbnailByVersion = Object.fromEntries(CARD_IMAGE_VERSIONS.map(version => [version, countCached(version, 'thumbnail')])) as Record<CardImageVersion, number>;

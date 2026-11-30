@@ -114,8 +114,18 @@ assert.equal(await getCachedCardImage(base), null, 'v53 does not reuse a cached 
 await cacheCardImage(base);
 assert.deepEqual(downloaded.slice(-2), [cardImageUrl(base, 'full', 53), cardImageUrl(base, 'thumbnail', 53)]);
 const versions = await readCardImageCache([base]);
-assert.deepEqual(versions.cachedFullByVersion, { 53: 1, 54: 1 });
-assert.deepEqual(versions.cachedThumbnailByVersion, { 53: 1, 54: 1 });
+assert.deepEqual(versions.cachedFullByVersion, { 51: 0, 52: 0, 53: 1, 54: 1 });
+assert.deepEqual(versions.cachedThumbnailByVersion, { 51: 0, 52: 0, 53: 1, 54: 1 });
+for (const version of [51, 52] as const) {
+  setCardImageVersion(version);
+  assert.equal(getCardImageVersion(), version);
+  assert.equal(await getCachedCardImage(base), null, `v${version} uses a separate cache`);
+  await Promise.all([cacheCardImage(base), cacheCardImage(base, 'thumbnail')]);
+  assert.deepEqual(downloaded.slice(-2), [base.imageUrl!, base.thumbUrl!].map(url => url.replace('/v53/', `/v${version}/`)));
+  const inventory = await readCardImageCache([base]);
+  assert.equal(inventory.cachedFullByVersion[version], 1);
+  assert.equal(inventory.cachedThumbnailByVersion[version], 1);
+}
 setCardImageVersion(54);
 const updated = { ...base, imageUrl: base.imageUrl!.replace('50_infantry_regiment.avif', 'new_50_infantry_regiment.avif') };
 assert.equal(await getCachedCardImage(updated), null);
@@ -194,6 +204,9 @@ for (const card of delugeFamily) assert.equal(await getCachedCardImage(card, 'th
 const beforeWeatherFull = downloaded.length;
 await Promise.all(delugeFamily.map(card => cacheCardImage(card, 'full', false)));
 assert.deepEqual([...downloaded.slice(beforeWeatherFull)].sort(), delugeFamily.map(card => card.imageUrl!).sort(), 'full weather artwork remains distinct');
+const weatherFullInventory = await readCardImageCache(delugeFamily);
+assert.equal(weatherFullInventory.cachedFull, 3);
+assert.deepEqual(weatherFullInventory.cachedFullByVersion, { 51: 0, 52: 0, 53: 1, 54: 0 }, 'unversioned weather artwork stays out of the version counts');
 console.log('Kardsplayer image and card-detail tests passed: independent legacy thumbnails, paired cache, persisted failure/partial inventory/retry, batch scope, catalogue URLs, AVIF MIME, veteran details');
 
 const packEntries = new Map<string, CardImageMetadata>(), nativeDownloads: string[] = [];
