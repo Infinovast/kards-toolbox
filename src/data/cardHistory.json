@@ -19257,6 +19257,9 @@
     },
     {
       "version": "2025年6月",
+      "cardArtwork": "v41",
+      "releaseDate": "2025-06-18",
+      "event": "海战扩展包上线",
       "sourceLine": 4329,
       "category": "常规平衡",
       "notes": [],
@@ -19648,6 +19651,9 @@
     },
     {
       "version": "2025年8月",
+      "cardArtwork": "v42",
+      "releaseDate": "2025-08-28",
+      "event": "卡牌平衡调整",
       "sourceLine": 4405,
       "category": "常规平衡",
       "notes": [],
@@ -20028,6 +20034,9 @@
     },
     {
       "version": "2025年9月",
+      "cardArtwork": "",
+      "releaseDate": "2026-09-23",
+      "event": "海战：空中霸权迷你套装上线",
       "sourceLine": 4483,
       "category": "常规平衡",
       "notes": [],
@@ -20221,6 +20230,9 @@
     },
     {
       "version": "2025年10月",
+      "cardArtwork": "v45",
+      "releaseDate": "2025-10-28",
+      "event": "卡牌平衡调整",
       "sourceLine": 4526,
       "category": "常规平衡",
       "notes": [],
@@ -20490,6 +20502,9 @@
     },
     {
       "version": "2025年11月",
+      "cardArtwork": "v46",
+      "releaseDate": "2025-11-27",
+      "event": "国土阵线扩展包上线",
       "sourceLine": 4588,
       "category": "常规平衡",
       "notes": [],
@@ -20876,6 +20891,9 @@
     },
     {
       "version": "2026年1月",
+      "cardArtwork": "v47",
+      "releaseDate": "2026-01-16",
+      "event": "卡牌平衡调整",
       "sourceLine": 4691,
       "category": "常规平衡",
       "notes": [
@@ -21089,25 +21107,6 @@
           "cardIds": [
             "coastal_battalion_7"
           ]
-        },
-        {
-          "card": "黑桃A师",
-          "sourceLine": 4727,
-          "changes": [
-            {
-              "type": "attribute",
-              "field": "kredits",
-              "from": 7,
-              "to": 6
-            }
-          ],
-          "raw": [
-            "花费由7调整为6。"
-          ],
-          "cardIds": [
-            "ace_of_spades",
-            "ace_of_spades_vet"
-          ]
         }
       ]
     },
@@ -21172,6 +21171,9 @@
     },
     {
       "version": "2026年3月",
+      "cardArtwork": "v48",
+      "releaseDate": "2026-03-10",
+      "event": "国土阵线：早期战争迷你套装上线",
       "sourceLine": 4775,
       "category": "常规平衡",
       "notes": [],
@@ -21456,145 +21458,196 @@
     },
     {
       "version": "2026年4月",
+      "cardArtwork": "v48",
+      "releaseDate": "2026-04-22",
+      "event": "卡牌平衡调整",
       "sourceLine": 4839,
       "category": "常规平衡",
       "notes": [],
       "cards": [
         {
-          "card": "步兵第二百三十八联队",
-          "sourceLine": 4840,
+          "card": "米色团",
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "operationCost",
+              "from": 0,
+              "to": 1
+            },
+            {
+              "type": "attribute",
+              "field": "defense",
+              "from": 3,
+              "to": 2              
+            }
+          ],
+          "cardIds": [
+            "buffs"
+          ]
+        },
+        {
+          "card": "边防团",
+          "changes": [
+            {
+              "type": "modify_effect",
+              "old": "奋战 部署：将 1 个“卫戍”加入支援阵线。",
+              "new": "奋战 部署：将 1 张“卫戍”加入手中。"
+            }
+          ],
+          "cardIds": [
+            "frontier_force"
+          ]
+        },
+        {
+          "card": "Sd Kfz 10 PAK 38",
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "defense",
+              "from": 2,
+              "to": 3
+            },
+            {
+              "type": "modify_effect",
+              "old": "闪击 因其他卡牌增加攻击力时，具有 +2 攻击力，直到回合结束。",
+              "new": "闪击 因其他卡牌增加攻击力时，具有 +1 攻击力，直到回合结束。"
+            }
+          ],
+          "cardIds": [
+            "sd_kfz_10_pak_38"
+          ]
+        },
+        {
+          "card": "三巨头",
           "changes": [
             {
               "type": "attribute",
               "field": "kredits",
-              "from": 2,
-              "to": 3
+              "from": 4,
+              "to": 5
             }
           ],
-          "raw": [
-            "花费由2调整为3。"
-          ],
           "cardIds": [
-            "238th_regiment"
+            "the_big_three"
           ]
         },
         {
-          "card": "H8K二式大艇",
-          "sourceLine": 4843,
+          "card": "步兵第百六联队",
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "operationCost",
+              "from": 0,
+              "to": 1
+            }
+          ],
+          "cardIds": [
+            "106th_infantry_regiment"
+          ]
+        },
+        {
+          "card": "兰开斯特 Mk I",
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "kredits",
+              "from": 9,
+              "to": 8
+            }
+          ],
+          "cardIds": [
+            "lancaster_mk_i"
+          ]
+        },
+        {
+          "card": "黑桃A师",
           "changes": [
             {
               "type": "attribute",
               "field": "kredits",
               "from": 7,
               "to": 6
+            }
+          ],
+          "raw": [
+            "花费由7调整为6。"
+          ],
+          "cardIds": [
+            "ace_of_spades",
+            "ace_of_spades_vet"
+          ]
+        },
+        {
+          "card": "M2A4",
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "operationCost",
+              "from": 1,
+              "to": 0
             },
             {
               "type": "attribute",
+              "field": "defense",
+              "from": 3,
+              "to": 2              
+            }
+          ],
+          "cardIds": [
+            "m2a4"
+          ]
+        },
+        {
+          "card": "B1 重型坦克 II 型",
+          "changes": [
+            {
+              "type": "attribute",
               "field": "attack",
-              "from": 2,
-              "to": 3
-            }
-          ],
-          "raw": [
-            "花费由7调整为6。",
-            "攻击力由2调整为3。"
-          ],
-          "cardIds": [
-            "kawanishi_h8k"
-          ]
-        },
-        {
-          "card": "E14Y 零式小型水侦",
-          "sourceLine": 4847,
-          "changes": [
+              "from": 3,
+              "to": 4
+            },
+            {
+              "type": "attribute",
+              "field": "defense",
+              "from": 5,
+              "to": 6              
+            },
             {
               "type": "modify_effect",
-              "old": "部署：若指挥点数为0，抽1张牌。",
-              "new": "部署：预报。若指挥点数为0，抽1张牌。"
+              "old": "动员，重甲2 本单位失去动员时，抽 1 张牌。",
+              "new": "冲击、重甲2 部署：若是本回合部署的第一个单位，获得闪击。"
             }
           ],
-          "raw": [
-            "旧：部署：若指挥点数为0，抽1张牌。",
-            "新：部署：预报。若指挥点数为0，抽1张牌。"
-          ],
           "cardIds": [
-            "yokosuka_e14y"
+            "char_b1_bis"
           ]
         },
         {
-          "card": "第44特混舰队",
-          "sourceLine": 4851,
-          "changes": [
-            {
-              "type": "modify_effect",
-              "old": "造成2点伤害。若从手中最左侧使用，改为造成3点伤害。",
-              "new": "预报。造成2点伤害。若从手中最左侧使用，改为造成3点伤害。"
-            }
-          ],
-          "raw": [
-            "旧：造成2点伤害。若从手中最左侧使用，改为造成3点伤害。",
-            "新：预报。造成2点伤害。若从手中最左侧使用，改为造成3点伤害。"
-          ],
-          "cardIds": [
-            "task_force_44"
-          ]
-        },
-        {
-          "card": "RAAF海象",
-          "sourceLine": 4855,
-          "changes": [
-            {
-              "type": "add_effect",
-              "text": "部署：预报"
-            }
-          ],
-          "raw": [
-            "添加：“部署：预报”。"
-          ],
-          "cardIds": [
-            "raaf_walrus"
-          ]
-        },
-        {
-          "card": "斯特林Mk III",
-          "sourceLine": 4858,
-          "changes": [
-            {
-              "type": "modify_effect",
-              "old": "部署：将1张“地毯式轰炸”加入手牌。",
-              "new": "部署：将1张“地毯式轰炸”洗入卡组。"
-            }
-          ],
-          "raw": [
-            "旧：部署：将1张“地毯式轰炸”加入手牌。",
-            "新：部署：将1张“地毯式轰炸”洗入卡组。"
-          ],
-          "cardIds": [
-            "stirling_mk_iii"
-          ]
-        },
-        {
-          "card": "Z队",
-          "sourceLine": 4862,
+          "card": "柴堆战术",
           "changes": [
             {
               "type": "attribute",
               "field": "kredits",
-              "from": 5,
-              "to": 3
+              "from": 7,
+              "to": 8
+            },
+            {
+              "type": "modify_effect",
+              "old": "消灭并收缴 1 个单位。",
+              "new": "消灭 1 个单位。将 1 张此单位的复制加入手中。"
             }
           ],
-          "raw": [
-            "花费由5调整为3。"
-          ],
           "cardIds": [
-            "z_special_unit"
+            "motti_tactic"
           ]
         }
       ]
     },
     {
       "version": "2026年6月",
+      "cardArtwork": "v51",
+      "releaseDate": "2026-06-11",
+      "event": "澳新风暴扩展包上线",
       "sourceLine": 4881,
       "category": "常规平衡",
       "notes": [],
@@ -22287,6 +22340,9 @@
     },
     {
       "version": "2026年7月",
+      "cardArtwork": "v52",
+      "releaseDate": "2026-07-02",
+      "event": "卡牌平衡调整",
       "sourceLine": 5046,
       "category": "常规平衡",
       "notes": [
@@ -22531,6 +22587,9 @@
     },
     {
       "version": "2026年9月",
+      "cardArtwork": "v53",
+      "releaseDate": "2026-09-10",
+      "event": "澳新风暴：火山环带迷你套装上线",
       "sourceLine": 5123,
       "category": "常规平衡",
       "notes": [],
@@ -22884,6 +22943,9 @@
     },
     {
       "version": "2026年10月",
+      "cardArtwork": "v54",
+      "releaseDate": "2026-10-15",
+      "event": "卡牌平衡调整",
       "sourceLine": 5199,
       "category": "常规平衡",
       "notes": [],
@@ -23140,6 +23202,15 @@
           ]
         }
       ]
+    },
+    {
+      "version": "2026年12月",
+      "cardArtwork": "",
+      "releaseDate": "2026-12-08",
+      "event": "战火号召扩展包上线",
+      "category": "常规平衡",
+      "notes": [],
+      "cards": []
     }
   ]
 }
