@@ -161,6 +161,7 @@ input, textarea { caret-color: var(--color-kards-gold); }
 
 /* Keep each full card's proportions and leave the area around its artwork transparent. */
 .card-gallery { display: grid; grid-template-columns: repeat(var(--pool-columns, 1), minmax(0, 1fr)); column-gap: 16px; row-gap: 20px; align-content: start; grid-auto-rows: max-content; padding: 8px; overflow: hidden; overscroll-behavior: contain; }
+.card-gallery-outgoing { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .card-tile { min-width: 0; width: var(--pool-card-width, 156px); max-width: 100%; justify-self: center; align-self: center; }
 .card-tile, .card-action, .library-card-art, .card-gallery .card-face { background: transparent; box-shadow: none; }
 .card-tile > button { border-radius: 4px; }

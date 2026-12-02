@@ -108,7 +108,7 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
     ...visibleHeadquartersStacks.map(stack => ({ kind: 'headquarters' as const, stack })),
     ...filteredCards.map(card => ({ kind: 'card' as const, card })),
   ], [visibleHeadquartersStacks, filteredCards]);
-  const pool = useCardPoolLayout('library', poolItems.length, page, setPage);
+  const pool = useCardPoolLayout('library', poolItems, page, setPage);
   const pageItems = poolItems.slice(pool.start, pool.end);
   const detailSequence: CardDetailItem[] = useMemo(() => expandedStack
     ? expandedStack.cards.map(headquarters => ({ headquarters }))
@@ -203,32 +203,34 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
           </div>
         </div>
 
-        <div ref={pool.ref} style={pool.style} data-testid="library-grid" data-capacity={pool.capacity} className="card-gallery card-gallery-library relative min-h-0 flex-1">
-          {pageItems.map(item => {
-            if (item.kind === 'headquarters') return <button key={item.stack.id} type="button" aria-haspopup="dialog" aria-expanded={expandedHeadquarters === item.stack.id} aria-label={`展开${item.stack.label}总部`} onClick={event => {
-              const images = event.currentTarget.querySelectorAll<HTMLImageElement>('img');
-              setHeadquartersOrigins(new Map(item.stack.cards.map((hq, index) => {
-                const rect = images[index].getBoundingClientRect();
-                return [hq.id, { kind: 'pool' as const, left: rect.left, top: rect.top, width: rect.width, height: rect.height, image: hq.image }];
-              })));
-              setHeadquartersClosing(false); setExpandedHeadquarters(item.stack.id);
-            }} className="card-tile hq-stack-tile card-action group">
-              <span className="hq-stack-art" aria-hidden="true">{item.stack.cards.map((headquarters, index) => {
-                const offset = index - (item.stack.cards.length - 1) / 2;
-                return <img key={headquarters.id} data-detail-source={`hq:${headquarters.id}`} src={headquarters.image} alt="" style={{ transform: `translateX(${offset * 1.2}px) rotate(${offset * 0.4}deg)`, zIndex: item.stack.cards.length - index }} />;
-              })}</span>
-            </button>;
-            const { card } = item;
-            return <button key={card.cardId} data-detail-source={card.cardId} onClick={event => { setDetailOrigin(captureCardDetailOrigin(event.currentTarget, 'pool')); setSelectedHeadquarters(null); setSelectedCard(card); }} className="card-tile card-action group text-left" title={cardDisplayTitle(card, language)} aria-label={`查看${cardDisplayTitle(card, language)}`}>
-              <span className="library-card-art"><CardFace card={card} />{card.reserved && <ReservedBadge className="library-reserved-badge" />}</span>
-            </button>;
-          })}
-          {(!poolItems.length || (filteredCards.length <= 3 && filters.query.trim())) && <div className={`library-empty-results text-kards-text-muted ${poolItems.length ? 'has-results' : ''}`}>
-            {searchHint}
-          </div>}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={pool.ref} style={pool.style} data-testid="library-grid" data-capacity={pool.capacity} className="card-gallery card-gallery-library relative min-h-0 flex-1">
+            {pageItems.map(item => {
+              if (item.kind === 'headquarters') return <button key={item.stack.id} type="button" aria-haspopup="dialog" aria-expanded={expandedHeadquarters === item.stack.id} aria-label={`展开${item.stack.label}总部`} onClick={event => {
+                const images = event.currentTarget.querySelectorAll<HTMLImageElement>('img');
+                setHeadquartersOrigins(new Map(item.stack.cards.map((hq, index) => {
+                  const rect = images[index].getBoundingClientRect();
+                  return [hq.id, { kind: 'pool' as const, left: rect.left, top: rect.top, width: rect.width, height: rect.height, image: hq.image }];
+                })));
+                setHeadquartersClosing(false); setExpandedHeadquarters(item.stack.id);
+              }} className="card-tile hq-stack-tile card-action group">
+                <span className="hq-stack-art" aria-hidden="true">{item.stack.cards.map((headquarters, index) => {
+                  const offset = index - (item.stack.cards.length - 1) / 2;
+                  return <img key={headquarters.id} data-detail-source={`hq:${headquarters.id}`} src={headquarters.image} alt="" style={{ transform: `translateX(${offset * 1.2}px) rotate(${offset * 0.4}deg)`, zIndex: item.stack.cards.length - index }} />;
+                })}</span>
+              </button>;
+              const { card } = item;
+              return <button key={card.cardId} data-detail-source={card.cardId} onClick={event => { setDetailOrigin(captureCardDetailOrigin(event.currentTarget, 'pool')); setSelectedHeadquarters(null); setSelectedCard(card); }} className="card-tile card-action group text-left" title={cardDisplayTitle(card, language)} aria-label={`查看${cardDisplayTitle(card, language)}`}>
+                <span className="library-card-art"><CardFace card={card} />{card.reserved && <ReservedBadge className="library-reserved-badge" />}</span>
+              </button>;
+            })}
+            {(!poolItems.length || (filteredCards.length <= 3 && filters.query.trim())) && <div className={`library-empty-results text-kards-text-muted ${poolItems.length ? 'has-results' : ''}`}>
+              {searchHint}
+            </div>}
+          </div>
         </div>
 
-        <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={setPage} />
+        <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={pool.turnPage} />
       </section>
 
       {expandedStack && <HeadquartersGallery key={expandedStack.id} cards={expandedStack.cards} label={expandedStack.label} origins={headquartersOrigins}

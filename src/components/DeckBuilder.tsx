@@ -160,7 +160,7 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
   const totalCards = [...entries.values()].reduce((sum, count) => sum + count, 0);
   const warnings = validateDeck(entries, cardsById, mainNation, allyNation, rules);
   const matchingCards = useMemo(() => cards.filter(card => isInBuilderPool(card, mainNation, allyNation) && matchesCardFilters(card, filters)), [cards, mainNation, allyNation, filters]);
-  const pool = useCardPoolLayout('builder', matchingCards.length, page, setPage);
+  const pool = useCardPoolLayout('builder', matchingCards, page, setPage);
   const expansions = useMemo(() => [...new Set(cards.filter(card => !isGeneratedCard(card)).map(card => card.json.set).filter(Boolean))].sort(), [cards]);
   const sortedEntries = useMemo(() => [...entries].sort(([leftId], [rightId]) => {
     const left = cardsById.get(leftId), right = cardsById.get(rightId);
@@ -299,24 +299,26 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
         <BuilderExpansionFilter value={filters.expansion} onChange={expansion => setFilter('expansion', expansion)} expansions={expansions} />
         <p className="library-result-count ml-auto">找到 <strong>{matchingCards.length.toLocaleString()}</strong> 张</p>
       </div>
-      <div ref={pool.ref} style={pool.style} data-testid="builder-grid" data-capacity={pool.capacity} onDragOver={event => { if (hasDragType(event, DECK_CARD_DRAG_TYPE)) { event.preventDefault(); setDragOverZone('pool'); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverZone(null); }} onDrop={handleDropToPool} className={`card-gallery card-gallery-builder min-h-0 flex-1 rounded ${dragOverZone === 'pool' ? 'ring-2 ring-kards-gold/70' : ''}`}>
-        {matchingCards.slice(pool.start, pool.end).map((card) => <div key={card.importId} data-pool-card-id={card.importId} className="card-tile">
-          <button disabled={!active || !draftLoaded} draggable={active} onDragStart={event => { event.dataTransfer.setData(POOL_CARD_DRAG_TYPE, card.importId); event.dataTransfer.effectAllowed = 'copy'; }}
-            onClick={event => {
-              if (event.detail > 1) { adjustCard(card.importId, 1, event.currentTarget); return; }
-              setDetailOrigin(captureCardDetailOrigin(event.currentTarget, 'pool', undefined, event.nativeEvent));
-              setSelectedHeadquarters(null);
-              setSelectedCard(card);
-            }}
-            onContextMenu={event => { event.preventDefault(); adjustCard(card.importId, -1, event.currentTarget); }}
-            data-detail-source={card.cardId} aria-label={'查看' + cardDisplayTitle(card, 'zh-Hans')} title={cardDisplayTitle(card, 'zh-Hans')} className="card-action group block w-full text-left">
-            <span className="library-card-art"><CardFace card={card} enabled={active} />{card.reserved && <ReservedBadge className="library-reserved-badge" />}</span>
-          </button>
-          <RaritySlots rarity={card.json.rarity} count={entries.get(card.importId) || 0} />
-        </div>)}
-        {!matchingCards.length && <p className="col-span-full self-center text-center text-sm text-kards-text-muted">没有匹配的卡牌，请调整筛选条件或右侧主盟国</p>}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={pool.ref} style={pool.style} data-testid="builder-grid" data-capacity={pool.capacity} onDragOver={event => { if (hasDragType(event, DECK_CARD_DRAG_TYPE)) { event.preventDefault(); setDragOverZone('pool'); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverZone(null); }} onDrop={handleDropToPool} className={`card-gallery card-gallery-builder min-h-0 flex-1 rounded ${dragOverZone === 'pool' ? 'ring-2 ring-kards-gold/70' : ''}`}>
+          {matchingCards.slice(pool.start, pool.end).map((card) => <div key={card.importId} data-pool-card-id={card.importId} className="card-tile">
+            <button disabled={!active || !draftLoaded} draggable={active} onDragStart={event => { event.dataTransfer.setData(POOL_CARD_DRAG_TYPE, card.importId); event.dataTransfer.effectAllowed = 'copy'; }}
+              onClick={event => {
+                if (event.detail > 1) { adjustCard(card.importId, 1, event.currentTarget); return; }
+                setDetailOrigin(captureCardDetailOrigin(event.currentTarget, 'pool', undefined, event.nativeEvent));
+                setSelectedHeadquarters(null);
+                setSelectedCard(card);
+              }}
+              onContextMenu={event => { event.preventDefault(); adjustCard(card.importId, -1, event.currentTarget); }}
+              data-detail-source={card.cardId} aria-label={'查看' + cardDisplayTitle(card, 'zh-Hans')} title={cardDisplayTitle(card, 'zh-Hans')} className="card-action group block w-full text-left">
+              <span className="library-card-art"><CardFace card={card} enabled={active} />{card.reserved && <ReservedBadge className="library-reserved-badge" />}</span>
+            </button>
+            <RaritySlots rarity={card.json.rarity} count={entries.get(card.importId) || 0} />
+          </div>)}
+          {!matchingCards.length && <p className="col-span-full self-center text-center text-sm text-kards-text-muted">没有匹配的卡牌，请调整筛选条件或右侧主盟国</p>}
+        </div>
       </div>
-      <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={setPage} />
+      <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={pool.turnPage} />
     </section>
     <aside onDragOver={event => { if (hasDragType(event, POOL_CARD_DRAG_TYPE)) { event.preventDefault(); setDragOverZone('deck'); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverZone(null); }} onDrop={handleDropToDeck} className={`builder-sidebar w-[300px] shrink-0 overflow-hidden rounded-lg border border-kards-border glass-panel xl:w-[340px] ${dragOverZone === 'deck' ? 'ring-2 ring-kards-gold/70' : ''}`}>
       <div className="builder-sidebar-header builder-sidebar-bar"><h2 className="font-bold text-kards-text">{deckId ? '编辑卡组' : '当前卡组'}</h2><DeckCountIndicator compact fullColorNations mainNation={mainNation} allyNation={allyNation} mainCount={mainCount} allyCount={allyCount} allyLimit={rules.maxAllyCards} total={totalWithHeadquarters} limit={deckLimit} /></div>
