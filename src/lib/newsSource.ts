@@ -1,3 +1,5 @@
+import { newsBodyText } from './newsSearch';
+
 export const NEWS_SOURCE = 'https://www.kardsplayer.com/zh/news';
 
 const articlePath = /^\/zh\/news\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
@@ -138,6 +140,16 @@ export async function fetchNewsPage(signal?: AbortSignal, id?: string) {
 
 let cachedNewsIndex: Promise<NewsEntry[]> | undefined;
 const newsArticles = new Map<string, NewsArticle>();
+const searchableArticles = new Map<string, { title: string; body: string }>();
+const searchListeners = new Set<() => void>();
+let searchRevision = 0;
+
+export const newsArticleText = (id: string) => searchableArticles.get(id);
+export const newsTextRevision = () => searchRevision;
+export function subscribeNewsText(listener: () => void) {
+  searchListeners.add(listener);
+  return () => { searchListeners.delete(listener); };
+}
 
 export function loadNewsIndex() {
   return cachedNewsIndex ??= fetchNewsPage().then(parseNewsIndex).catch(error => {
@@ -157,5 +169,12 @@ export async function loadNewsArticle(id: string, signal: AbortSignal) {
   signal.throwIfAborted();
   newsArticles.set(id, article);
   if (newsArticles.size > 64) newsArticles.delete(newsArticles.keys().next().value!);
+  const text = { title: article.title, body: newsBodyText(article.body) };
+  const previous = searchableArticles.get(id);
+  if (previous?.title !== text.title || previous.body !== text.body) {
+    searchableArticles.set(id, text);
+    searchRevision++;
+    searchListeners.forEach(listener => listener());
+  }
   return article;
 }

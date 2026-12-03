@@ -20,11 +20,17 @@ export default function useCardDetailPaging({ ref, scrollRef, enabled, ready = t
     const root = ref.current;
     if (!enabled || !root) return;
     let disposed = false, busy = false, lastInput = -Infinity, lastTurn = -Infinity;
-    let animation: Animation | undefined;
-    cancel.current = () => { disposed = true; animation?.cancel(); };
-    const animate = async (element: HTMLElement, frames: Keyframe[], duration: number, easing: string) => {
-      animation = element.animate(frames, { duration, easing, fill: 'both' });
-      await animation.finished.catch(() => {});
+    let animations: Animation[] = [];
+    const cancelAnimations = () => animations.forEach(animation => animation.cancel());
+    cancel.current = () => { disposed = true; cancelAnimations(); };
+    const animate = async (element: HTMLElement, frames: Keyframe[], duration: number, easing: string, fadePanels = false) => {
+      const options: KeyframeAnimationOptions = { duration, easing, fill: 'both' };
+      animations = [element.animate(frames, options)];
+      if (fadePanels && mode === 'modal') {
+        const fades = frames.map(({ opacity }) => ({ opacity }));
+        for (const panel of root.querySelectorAll<HTMLElement>('.card-detail-panel')) animations.push(panel.animate(fades, options));
+      }
+      await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
     };
     const turn = async (direction: number) => {
       const current = latest.current;
@@ -39,18 +45,18 @@ export default function useCardDetailPaging({ ref, scrollRef, enabled, ready = t
       } else {
         current.onMoving?.(true);
         const distance = mode === 'modal' ? element.clientHeight * 0.8 : 28;
-        await animate(element, [{ transform: 'translateY(0) scale(1)', opacity: 1 }, { transform: `translateY(${reduced ? 0 : -direction * distance}px) scale(${reduced ? 1 : mode === 'modal' ? 0.55 : 0.98})`, opacity: 0 }], reduced ? 60 : mode === 'modal' ? 170 : 100, 'cubic-bezier(0.55, 0, 1, 0.45)');
+        await animate(element, [{ transform: 'translateY(0) scale(1)', opacity: 1 }, { transform: `translateY(${reduced ? 0 : -direction * distance}px) scale(${reduced ? 1 : mode === 'modal' ? 0.55 : 0.98})`, opacity: 0 }], reduced ? 60 : mode === 'modal' ? 170 : 100, 'cubic-bezier(0.55, 0, 1, 0.45)', true);
         if (disposed) return;
         current.onSelect(next);
         await Promise.all([current.onReveal(next), nextDetailFrame()]);
         if (disposed) return;
-        animation?.cancel();
+        cancelAnimations();
         root.scrollTop = 0;
-        await animate(element, [{ transform: `translateY(${reduced ? 0 : direction * distance}px) scale(${reduced ? 1 : mode === 'modal' ? 0.55 : 0.98})`, opacity: 0 }, { transform: 'translateY(0) scale(1)', opacity: 1 }], reduced ? 80 : mode === 'modal' ? 240 : 150, 'cubic-bezier(0.16, 1, 0.3, 1)');
+        await animate(element, [{ transform: `translateY(${reduced ? 0 : direction * distance}px) scale(${reduced ? 1 : mode === 'modal' ? 0.55 : 0.98})`, opacity: 0 }, { transform: 'translateY(0) scale(1)', opacity: 1 }], reduced ? 80 : mode === 'modal' ? 240 : 150, 'cubic-bezier(0.16, 1, 0.3, 1)', true);
         if (disposed) return;
         latest.current.onMoving?.(false);
       }
-      animation?.cancel();
+      cancelAnimations();
       busy = false;
     };
     const wheel = (event: WheelEvent) => {
@@ -70,7 +76,7 @@ export default function useCardDetailPaging({ ref, scrollRef, enabled, ready = t
       void turn(Math.sign(event.deltaY));
     };
     root.addEventListener('wheel', wheel, { passive: false });
-    return () => { disposed = true; animation?.cancel(); root.removeEventListener('wheel', wheel); };
+    return () => { disposed = true; cancelAnimations(); root.removeEventListener('wheel', wheel); };
   }, [ref, scrollRef, enabled, mode]);
   return () => cancel.current();
 }

@@ -53,3 +53,5 @@ for (const version of [...dataset.versions].reverse()) {
 export function cardHistory(cardId: string): readonly CardHistoryVersion[] {
   return byCard.get(cardId) || [];
 }
+
+export const cardHistoryIds: ReadonlySet<string> = new Set(byCard.keys());

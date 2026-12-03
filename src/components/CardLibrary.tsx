@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Download, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Trash2, X } from 'lucide-react';
 import { CardFace } from './CardFace';
 import { alternateCardArt, SET_ICONS } from '../lib/assetCatalog';
 import { CardDetailArt } from './CardDetailArt';
 import CardNationality from './CardNationality';
 import { startImageDownload, useImageDownload } from '../lib/imageDownloads';
 import { useDismissiblePanel } from '../lib/dialogKeyboard';
-import { CARD_SEARCH_HINT, EMPTY_CARD_FILTERS, hasCardFilterConditions, isGeneratedCard, matchesCardFilters, type CardFilters } from '../lib/cardFilters';
+import { EMPTY_CARD_FILTERS, hasCardFilterConditions, isGeneratedCard, type CardFilters } from '../lib/cardFilters';
+import useCardSearch from '../lib/useCardSearch';
 import { CARD_SORT_OPTIONS, sortCards, type CardSortDirection, type CardSortKey } from '../lib/cardSort';
 import PageIndicator from './PageIndicator';
 import CardDetailModal from './CardDetailModal';
@@ -25,13 +26,13 @@ import HeadquartersGallery, { type HeadquartersOrigins } from './HeadquartersGal
 import { HEADQUARTERS_STACKS, type HeadquartersAsset } from '../lib/cardAssets';
 import ReservedBadge from './ReservedBadge';
 import CustomSelect from './CustomSelect';
-import SearchClearButton from './SearchClearButton';
+import { CardSearchInput, CardSearchFeedback } from './CardSearch';
 import { revealDetailItem, type CardDetailItem } from '../lib/cardDetailPaging';
 import useCardDetailPaging from '../lib/useCardDetailPaging';
-import useSearchContentWidth from '../lib/useSearchContentWidth';
 import { readCardImageCache, useCardImageCacheRevision } from '../lib/cardImages';
 import { requestConfirmation } from '../lib/appDialogs';
 import KreditLabel from './KreditLabel';
+import CardStatLabel from './CardStatLabel';
 import { type CardLanguage } from '../types/card';
 import {
   cardText,
@@ -53,7 +54,6 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
   const [filters, setFilters] = useState<CardFilters>({ ...EMPTY_CARD_FILTERS });
   const expansions = useMemo(() => [...new Set(cards.map((card) => card.json.set).filter(Boolean))].sort(), [cards]);
   const [language, setLanguage] = useState<CardLanguage>('zh-Hans');
-  const { searchRef, measureRef: searchMeasureRef } = useSearchContentWidth(74);
   const [sortKey, setSortKey] = useState<CardSortKey>('kredits');
   const [sortDirection, setSortDirection] = useState<CardSortDirection>('asc');
   const [page, setPage] = useState(1);
@@ -72,10 +72,8 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
   const cardsByCardId = useMemo(() => new Map(cards.map(card => [card.cardId, card])), [cards]);
   const relations = detailMode === 'sidebar' && selectedCard ? cardRelations(selectedCard, cards) : [];
   useLayoutEffect(() => { if (detailRef.current) detailRef.current.scrollTop = 0; }, [detailMode, selectedCard, selectedHeadquarters]);
-  useEffect(() => {
-    if (autoFocusSearch) searchRef.current?.querySelector('input')?.focus();
-  }, [autoFocusSearch]);
-  const filteredCards = useMemo(() => sortCards(cards.filter(card => matchesCardFilters(card, filters)), sortKey, sortDirection), [cards, filters, sortKey, sortDirection]);
+  const search = useCardSearch(cards, filters, selectFilter);
+  const filteredCards = useMemo(() => sortCards(search.matches, sortKey, sortDirection), [search.matches, sortKey, sortDirection]);
   useEffect(() => {
     let active = true;
     if (filteredCards.length) void readCardImageCache(filteredCards).then(snapshot => {
@@ -83,21 +81,8 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
     }).catch(() => { if (active) setCacheAvailability(undefined); });
     return () => { active = false; };
   }, [filteredCards, cacheRevision]);
-  const searchAlternatives = useMemo(() => {
-    const query = filters.query.trim();
-    if (filteredCards.length > 3 || !query) return { queryOnly: 0, filtersOnly: 0, statsOnly: 0 };
-    const hasFilters = hasCardFilterConditions(filters);
-    const queryOnly = { ...EMPTY_CARD_FILTERS, query: filters.query };
-    const filtersOnly = { ...filters, query: '' };
-    const statsOnly = /^\d{3,4}$/.test(query) ? { ...EMPTY_CARD_FILTERS, query: `x${query}` } : undefined;
-    return {
-      queryOnly: hasFilters ? cards.filter(card => matchesCardFilters(card, queryOnly)).length : 0,
-      filtersOnly: hasFilters ? cards.filter(card => matchesCardFilters(card, filtersOnly)).length : 0,
-      statsOnly: statsOnly ? cards.filter(card => matchesCardFilters(card, statsOnly)).length : 0,
-    };
-  }, [cards, filteredCards.length, filters]);
   const visibleHeadquartersStacks = useMemo(() => {
-    if (filters.alternateArtOnly || filters.query.trim() || filters.cardType.length || filters.subtypes.length || filters.keywords.length || filters.keywordCount || filters.cost.length || filters.rarity.length
+    if (filters.alternateArtOnly || filters.historyCardIds || filters.query.trim() || filters.cardType.length || filters.subtypes.length || filters.keywords.length || filters.keywordCount || filters.cost.length || filters.rarity.length
       || filters.expansion !== 'All' || filters.status.length) return [];
     const factions = filters.factions.map(faction => faction.toLowerCase());
     return HEADQUARTERS_STACKS.filter(stack => !factions.length
@@ -145,28 +130,25 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
     };
   }, [expandedStack]);
 
-  const selectFilter = (value: CardFilters) => {
+  function selectFilter(value: CardFilters) {
     setFilters(value);
     setPage(1);
     setExpandedHeadquarters(null);
-  };
+  }
+  async function toggleHistoryFilter() {
+    if (filters.historyCardIds) {
+      selectFilter({ ...filters, historyCardIds: undefined });
+      return;
+    }
+    const { cardHistoryIds } = await import('../lib/cardHistory');
+    setFilters(current => ({ ...current, historyCardIds: cardHistoryIds }));
+    setPage(1);
+    setExpandedHeadquarters(null);
+  }
   const resetFilters = () => { setFilters({ ...EMPTY_CARD_FILTERS }); setSortKey('kredits'); setSortDirection('asc'); setPage(1); setExpandedHeadquarters(null); };
-  const searchHint = <div role="status" className="library-empty-content glass-panel">
-    <h2 className="library-empty-title">{filteredCards.length ? '当前条件下搜索与筛选结果较少' : '当前条件下搜索与筛选无结果'}</h2>
-    {searchAlternatives.queryOnly > 0 && <button type="button" className="library-global-search" onClick={() => selectFilter({ ...EMPTY_CARD_FILTERS, query: filters.query })}>
-      单独搜索找到了 <strong>{searchAlternatives.queryOnly.toLocaleString()}</strong> 个结果，<span className="underline underline-offset-4">点击查看</span>
-    </button>}
-    {searchAlternatives.filtersOnly > 0 && <button type="button" className="library-global-search" onClick={() => selectFilter({ ...filters, query: '' })}>
-      单独筛选找到了 <strong>{searchAlternatives.filtersOnly.toLocaleString()}</strong> 个结果，<span className="underline underline-offset-4">点击查看</span>
-    </button>}
-    {searchAlternatives.statsOnly > 0 && <button type="button" className="library-global-search" onClick={() => selectFilter({ ...EMPTY_CARD_FILTERS, query: `x${filters.query.trim()}` })}>
-      属性数值搜索找到了 <strong>{searchAlternatives.statsOnly.toLocaleString()}</strong> 个结果，<span className="underline underline-offset-4">点击查看</span>
-    </button>}
-  </div>;
-
   return (
     <div onKeyDown={event => {
-      if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat || event.key !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (selectedCard || selectedHeadquarters) { event.preventDefault(); closeDetails(); }
       else if (expandedStack) { event.preventDefault(); setHeadquartersClosing(true); }
       else if ((event.target as HTMLElement).tagName !== 'SELECT') { event.preventDefault(); resetFilters(); }
@@ -176,12 +158,7 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
 
         <div className="library-toolbar flex flex-wrap items-center justify-between gap-2 text-xs text-kards-text-muted">
           <div className="library-search-controls">
-            <div ref={searchRef} className="library-search relative">
-              <span ref={searchMeasureRef} aria-hidden="true" className="library-search-measure">{filters.query || '名称、描述、词条...'}</span>
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-kards-text-muted" />
-              <input title={CARD_SEARCH_HINT} aria-label="搜索卡牌" value={filters.query} onChange={(event) => selectFilter({ ...filters, query: event.target.value })} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.closest('section')?.querySelector<HTMLButtonElement>('[data-testid="library-grid"] button')?.focus(); } }} placeholder="名称、描述、词条..." className="w-full rounded border border-kards-border bg-kards-input-bg py-2 pl-9 pr-9 text-sm text-kards-text outline-none focus:border-kards-gold" />
-              <SearchClearButton label="清除卡牌搜索" value={filters.query} onClear={() => selectFilter({ ...filters, query: '' })} />
-            </div>
+            <CardSearchInput search={search} autoFocus={autoFocusSearch} />
             <CardStatusSelect value={filters.status} onChange={status => selectFilter({ ...filters, status })} />
             <BuilderExpansionFilter value={filters.expansion} onChange={expansion => selectFilter({ ...filters, expansion })} expansions={expansions} language={language} forceDropdown />
             <div role="group" aria-label="卡牌排序" className="library-sort-controls">
@@ -192,19 +169,20 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
             </div>
             <button type="button" onClick={resetFilters} className="library-clear-filters"><Trash2 className="h-3.5 w-3.5" aria-hidden="true" />{filters.query.trim() && !hasCardFilterConditions(filters) ? '清除搜索' : '清除筛选'}</button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="library-result-count">找到 <strong>{filteredCards.length.toLocaleString()}</strong> 张</span>
             {cacheAvailability?.cards === filteredCards && cacheAvailability.missing && <button disabled={download.status === 'running' || download.status === 'paused'} onClick={async () => {
               if (filteredCards.length > 100 && !await requestConfirmation(`缓存当前筛选的 ${filteredCards.length.toLocaleString()} 张卡牌大图+缩略图？`)) return;
               startImageDownload(filteredCards);
             }} className="flex h-9 items-center gap-1 rounded border border-kards-border glass-panel px-3 py-2 text-kards-text disabled:opacity-40"><Download className="h-3.5 w-3.5" />缓存卡牌图片（{filteredCards.length.toLocaleString()}）</button>}
             <CardLibrarySettings language={language} onLanguageChange={setLanguage} detailMode={detailMode} onDetailModeChange={onDetailModeChange}
-              alternateArtOnly={!!filters.alternateArtOnly} onToggleAlternateArt={() => selectFilter({ ...filters, alternateArtOnly: !filters.alternateArtOnly })} />
+              alternateArtOnly={!!filters.alternateArtOnly} onToggleAlternateArt={() => selectFilter({ ...filters, alternateArtOnly: !filters.alternateArtOnly })}
+              historyOnly={!!filters.historyCardIds} onToggleHistory={toggleHistoryFilter} />
           </div>
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={pool.ref} style={pool.style} data-testid="library-grid" data-capacity={pool.capacity} className="card-gallery card-gallery-library relative min-h-0 flex-1">
+          <div ref={pool.ref} style={pool.style} data-testid="library-grid" data-card-search-results data-capacity={pool.capacity} className="card-gallery card-gallery-library relative min-h-0 flex-1">
             {pageItems.map(item => {
               if (item.kind === 'headquarters') return <button key={item.stack.id} type="button" aria-haspopup="dialog" aria-expanded={expandedHeadquarters === item.stack.id} aria-label={`展开${item.stack.label}总部`} onClick={event => {
                 const images = event.currentTarget.querySelectorAll<HTMLImageElement>('img');
@@ -224,13 +202,11 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
                 <span className="library-card-art"><CardFace card={card} />{card.reserved && <ReservedBadge className="library-reserved-badge" />}</span>
               </button>;
             })}
-            {(!poolItems.length || (filteredCards.length <= 3 && filters.query.trim())) && <div className={`library-empty-results text-kards-text-muted ${poolItems.length ? 'has-results' : ''}`}>
-              {searchHint}
-            </div>}
+            <CardSearchFeedback search={search} hasItems={poolItems.length > 0} />
           </div>
         </div>
 
-        <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={pool.turnPage} />
+        <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={pool.turnPage} pageArrows />
       </section>
 
       {expandedStack && <HeadquartersGallery key={expandedStack.id} cards={expandedStack.cards} label={expandedStack.label} origins={headquartersOrigins}
@@ -252,7 +228,10 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
                 <dt>阵营</dt><dd><CardNationality faction={selectedCard.json.faction} exile={selectedCard.json.exile} type={selectedCard.json.type} size="sm" /></dd><dt>类型</dt><dd>{typeLabel(selectedCard.json.type)}</dd>
                 <CardSubtypeInfo cardId={selectedCard.cardId} language={language} />
                 <dt>部署费用</dt><dd><KreditLabel cost={selectedCard.json.kredits} compact /></dd>
-                {!['order', 'countermeasure'].includes(selectedCard.json.type || '') && <><dt>行动费用</dt><dd><KreditLabel cost={selectedCard.json.operationCost} compact /></dd><dt>攻击 / 防御</dt><dd>{selectedCard.json.attack ?? '—'} / {selectedCard.json.defense ?? '—'}</dd></>}
+                {!['order', 'countermeasure'].includes(selectedCard.json.type || '') && <>
+                  <dt>行动费用</dt><dd><KreditLabel cost={selectedCard.json.operationCost} compact /></dd>
+                  <dt>攻击 / 防御</dt><dd className="flex items-center gap-1"><CardStatLabel kind="attack" value={selectedCard.json.attack} /> / <CardStatLabel kind="defense" value={selectedCard.json.defense} /></dd>
+                </>}
                 {!isGeneratedCard(selectedCard) && <><dt className="self-center">稀有度</dt><dd className="flex items-center"><CardRarity rarity={selectedCard.json.rarity} faction={selectedCard.json.faction} /></dd></>}
                 <dt>状态</dt><dd>{cardStatusLabel(selectedCard)}</dd>
                 {selectedCard.json.set && selectedCard.json.set !== 'OnlySpawnable' && <><dt>扩展包</dt><dd className="flex items-center gap-1"><span className="h-5 w-5 shrink-0"><FilterIcon src={SET_ICONS[selectedCard.json.set] || SET_ICONS.All} /></span>{expansionLabel(selectedCard.json.set, language)}</dd></>}

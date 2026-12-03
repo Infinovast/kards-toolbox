@@ -46,6 +46,7 @@ import { extractDeckCodeFromText, inferDeckTitleFromText } from './lib/deckImpor
 import { defaultDeckName, normalizeDeckName } from './lib/deckName';
 import ImageDownloadProgress from './components/ImageDownloadProgress';
 import { handleDialogKeys, useDismissiblePanel, useModalFocus } from './lib/dialogKeyboard';
+import useSearchShortcut from './lib/useSearchShortcut';
 import CardLibrary from './components/CardLibrary';
 import useDeckGridLayout from './lib/useDeckGridLayout';
 import CardPacks from './components/CardPacks';
@@ -241,6 +242,7 @@ const INITIAL_DECKS: Deck[] = [];
 
 export default function App() {
   useModalFocus();
+  useSearchShortcut();
   const [dataLoaded, setDataLoaded] = useState(false);
   const [dataLoadError, setDataLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -290,6 +292,7 @@ export default function App() {
   const [activeMenu, setActiveMenu] = useState<AppPage>('welcome');
   const [newsArticleId, setNewsArticleId] = useState<string>();
   const [newsDataSaver, setNewsDataSaver] = useState(false);
+  const [newsSearchTarget, setNewsSearchTarget] = useState<HTMLDivElement | null>(null);
   const [deckCompareOpened, setDeckCompareOpened] = useState(false);
   const [deckCompareSelection, setDeckCompareSelection] = useState<DeckCompareSelectionRequest>();
   const deckGrid = useDeckGridLayout(dataLoaded && activeMenu === 'decks' && !settings.showDeckFolders, settings.uiScale, settings.deckGap);
@@ -1402,7 +1405,7 @@ export default function App() {
       <UserDataSaveStatus />
       {automaticBackupDialog}
       {/* --- Top Bar --- */}
-      <header className={`h-14 flex items-center justify-between px-6 border-b border-kards-border z-20 transition-colors duration-300 ${activeMenu === 'decks' ? 'decks-header glass-panel rounded-lg' : activeMenu === 'news' ? 'bg-kards-gray/50 backdrop-blur-md' : 'bg-kards-gray'}`}>
+      <header className={`h-14 flex items-center justify-between px-6 border-b border-kards-border z-20 transition-colors duration-300 ${activeMenu === 'decks' ? 'decks-header glass-panel rounded-lg' : activeMenu === 'news' ? 'news-header relative' : 'bg-kards-gray'}`}>
         <div className="flex items-center gap-8 max-xl:gap-3">
           <button type="button" onClick={openWelcomePage} aria-label="打开欢迎页" title="欢迎页" className="flex items-center gap-3 rounded hover:opacity-80">
             <img 
@@ -1418,16 +1421,20 @@ export default function App() {
               {activeMenu === 'welcome' ? '欢迎' : activeMenu === 'deck-compare' ? '卡组对比' : activeMenu === 'cards' ? '卡牌' : activeMenu === 'packs' ? '卡包' : activeMenu === 'news' ? (newsArticleId ? '新闻详情' : '新闻') : activeMenu === 'deck-image' ? '卡组生图' : activeMenu === 'builder' ? '卡组构筑' : activeMenu === 'about' ? '关于' : activeMenu === 'settings' ? '设置' : settings.showDeckFolders ? '卡组收藏' : '卡组'}
             </h1>
             <div className="flex items-center gap-3">
-              {activeMenu === 'news' && <button type="button" className="builder-reserved-toggle" aria-pressed={newsDataSaver}
-                onClick={() => setNewsDataSaver(enabled => !enabled)}>省流模式</button>}
+              {activeMenu === 'news' && <>
+                <div ref={setNewsSearchTarget} />
+                <button type="button" className="builder-reserved-toggle" aria-pressed={newsDataSaver}
+                  onClick={() => setNewsDataSaver(enabled => !enabled)}>省流模式</button>
+              </>}
               {activeMenu === 'decks' && <>
-                <div className={`relative ${settings.showDeckFolders ? 'deck-folders-search' : ''}`}><input
+                <div className="header-search"><input
                 type="text" 
                 aria-label="搜索卡组"
+                aria-keyshortcuts="/"
                 placeholder="搜索卡组..."
                 value={searchQuery || ''}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="h-9 border border-kards-input-border text-kards-text text-sm pl-3 pr-9 focus:outline-none focus:border-kards-gold w-[200px] max-xl:w-[180px] rounded transition-colors"
+                className="glass-control"
               /><SearchClearButton label="清除卡组搜索" value={searchQuery || ''} onClear={() => setSearchQuery('')} /></div>
               <button type="button" aria-pressed={settings.showDeckFolders} onClick={() => setSettings(current => ({ ...current, showDeckFolders: !current.showDeckFolders }))} className="builder-reserved-toggle">显示收藏夹</button>
               <button type="button" aria-label="卡组对比" title="卡组对比" onClick={openDeckCompare} className="builder-reserved-toggle gap-2"><ArrowRightLeft className="h-4 w-4" aria-hidden="true" /><span className="max-xl:hidden">卡组对比</span></button>
@@ -1528,7 +1535,7 @@ export default function App() {
           {/* Scrollable Content Container */}
           <div ref={deckGrid.ref} className={`h-full w-full ${['packs', 'deck-image', 'news', 'about'].includes(activeMenu) ? 'overflow-hidden' : 'overflow-y-auto'} no-scrollbar relative z-10 flex flex-col items-center ${['welcome', 'deck-compare', 'cards', 'packs', 'news', 'builder', 'settings', 'deck-image', 'about'].includes(activeMenu) ? '' : 'p-12'}`}>
             {activeMenu === 'welcome' && <WelcomePage showWelcomePage={settings.showWelcomePage} onShowWelcomePageChange={showWelcomePage => setSettings(current => ({ ...current, showWelcomePage }))} onAction={handleWelcomeAction} />}
-            {activeMenu === 'news' && <NewsPage articleId={newsArticleId} onSelectArticle={setNewsArticleId} dataSaver={newsDataSaver} />}
+            {activeMenu === 'news' && <NewsPage articleId={newsArticleId} onSelectArticle={setNewsArticleId} dataSaver={newsDataSaver} searchTarget={newsSearchTarget} />}
             {activeMenu === 'deck-compare' && cardDatabaseLoading && <p className="py-20 text-kards-text-muted">正在读取本地卡牌目录…</p>}
             {activeMenu === 'deck-compare' && cardDatabaseError && <p role="alert" className="p-6 text-red-400">{cardDatabaseError}</p>}
             {deckCompareOpened && !cardDatabaseLoading && !cardDatabaseError && <div className={`h-full w-full shrink-0 ${activeMenu === 'deck-compare' ? '' : 'hidden'}`}>

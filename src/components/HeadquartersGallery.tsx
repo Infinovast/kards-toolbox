@@ -23,7 +23,15 @@ export default function HeadquartersGallery({ cards, label, origins, dialogRef, 
   useLayoutEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const animations: Animation[] = [];
-    const images = grid.current?.querySelectorAll<HTMLImageElement>('img') || [];
+    const images = [...(grid.current?.querySelectorAll<HTMLImageElement>('img') ?? [])];
+    const layers = images.map(image => ({ image, item: image.closest<HTMLElement>('.hq-expanded-item')! }));
+    let frame = 0;
+    function stackLeftmostFirst() {
+      const ordered = layers.map(layer => ({ ...layer, left: layer.image.getBoundingClientRect().left }));
+      ordered.sort((a, b) => a.left - b.left);
+      ordered.forEach(({ item }, index) => { item.style.zIndex = String(ordered.length - index); });
+      if (animations.some(animation => animation.playState === 'running')) frame = requestAnimationFrame(stackLeftmostFirst);
+    }
     images.forEach((image, index) => {
       const headquarters = cards[index], source = origins.get(headquarters.id);
       const target = image.parentElement!.getBoundingClientRect();
@@ -54,9 +62,10 @@ export default function HeadquartersGallery({ cards, label, origins, dialogRef, 
       setArrived(false);
       void Promise.all(animations.map(animation => animation.finished)).then(() => setArrived(true)).catch(() => {});
     }
+    if (!reduced) stackLeftmostFirst();
     const finish = () => animations.forEach(animation => { if (animation.playState === 'running') animation.finish(); });
     window.addEventListener('resize', finish);
-    return () => { window.removeEventListener('resize', finish); animations.forEach(animation => {
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', finish); animations.forEach(animation => {
       // Preserve the in-flight position when an entrance is interrupted by closing.
       if (animation.playState !== 'idle') animation.commitStyles();
       animation.onfinish = null; animation.cancel();

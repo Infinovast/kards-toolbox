@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EMPTY_CARD_FILTERS, hasCardFilterConditions, isGeneratedCard, isInBuilderPool, matchesCardFilters, selectCardFilterKeywords } from './cardFilters';
+import { EMPTY_CARD_FILTERS, cardFilterRemovals, hasCardFilterConditions, isGeneratedCard, isInBuilderPool, matchesCardFilters, selectCardFilterKeywords } from './cardFilters';
 import { mergeWeatherCardRecords } from './cardData';
 import { CARD_SUBTYPES, cardSubtypeLabels } from './cardSubtypes';
 import { CARD_KEYWORDS, CARD_TEXT_KEYWORDS, cardHasKeyword, cardKeywords } from './cardKeywords';
@@ -24,6 +24,12 @@ assert.ok(!matchesCardFilters(base, alternateArtOnly));
 const withAlternateArt = { ...base, cardId: 'fast_heinz' };
 assert.ok(matchesCardFilters(withAlternateArt, alternateArtOnly));
 assert.ok(!matchesCardFilters(withAlternateArt, { ...alternateArtOnly, query: 'not found' }));
+const historyOnly = { ...EMPTY_CARD_FILTERS, historyCardIds: new Set([base.cardId]) };
+assert.ok(hasCardFilterConditions(historyOnly));
+assert.ok(matchesCardFilters(base, historyOnly));
+assert.ok(!matchesCardFilters(withAlternateArt, historyOnly));
+assert.ok(!matchesCardFilters(base, { ...historyOnly, query: 'not found' }));
+assert.equal(cardFilterRemovals(historyOnly).find(item => item.field === 'historyCardIds')?.filters.historyCardIds, undefined);
 for (const query of ['测.步兵', 'Te.t In.antry', 'card.a', 'fall.ack', '测..兵']) {
   assert.ok(matchesCardFilters(base, { ...EMPTY_CARD_FILTERS, query }), `single-character wildcard: ${query}`);
 }
@@ -50,6 +56,30 @@ for (const type of ['order', 'countermeasure', undefined]) assert.ok(!matchesCar
 for (const value of [10, -1, 1.5, undefined]) assert.ok(!matchesCardFilters(changed({ kredits: value, operationCost: 4, attack: 0, defense: 4 }), { ...EMPTY_CARD_FILTERS, query: 'x1404' }), 'each queried field must be a single digit');
 assert.ok(!matchesCardFilters(numericUnit, { ...EMPTY_CARD_FILTERS, query: 'x104', factions: ['Japan'] }), 'stat searches compose with existing filters');
 assert.ok(matchesCardFilters(changed({ kredits: 0, operationCost: 0, attack: 0, defense: 0 }), { ...EMPTY_CARD_FILTERS, query: 'x0000' }), 'zero stats are retained');
+const pinyinCard = changed({ title: { 'zh-Hans': '第 13 分工增援', 'zh-Hant': '隱蔽步兵' }, text: { 'zh-Hans': '部署：抽取一张牌' } });
+for (const query of ['py:di13fengongzengyuan', 'PY:di 13 feng gong zen yuan', "py:fen'gong", 'py:ying bi bu bin', 'py:fg', 'py:FGZY', 'py:bb']) {
+  assert.ok(matchesCardFilters(pinyinCard, { ...EMPTY_CARD_FILTERS, query }), `pinyin syllables and fuzzy finals: ${query}`);
+}
+for (const query of ['di13fengong', 'py:', 'py:13', 'py:fenong', 'py:chouqu', 'py:py:yin', 'py:f', 'py:fz', 'py:df']) {
+  assert.ok(!matchesCardFilters(pinyinCard, { ...EMPTY_CARD_FILTERS, query }), `pinyin scope and boundaries: ${query}`);
+}
+const retroflexCard = changed({ title: { 'zh-Hans': '真诚胜利' } });
+assert.ok(matchesCardFilters(retroflexCard, { ...EMPTY_CARD_FILTERS, query: 'py:zencensengli' }), 'initial and final variants can match together');
+assert.ok(matchesCardFilters(retroflexCard, { ...EMPTY_CARD_FILTERS, query: 'py:zcs' }), 'retroflex syllables count as one first letter each');
+const nonRetroflexCard = changed({ title: { 'zh-Hans': '增仓散队' } });
+assert.ok(matchesCardFilters(nonRetroflexCard, { ...EMPTY_CARD_FILTERS, query: 'py:zhengchangshandui' }), 'retroflex variants match in both directions');
+assert.ok(!matchesCardFilters(pinyinCard, { ...EMPTY_CARD_FILTERS, query: 'py:yǐnbì' }), 'queries use unaccented pinyin');
+assert.ok(!matchesCardFilters(pinyinCard, { ...EMPTY_CARD_FILTERS, query: 'py:yinbi', factions: ['Japan'] }), 'pinyin composes with the active filters');
+
+const blockedSearch = { ...EMPTY_CARD_FILTERS, query: '步兵', cost: ['7'], status: ['reserved'] };
+const viableRemovals = cardFilterRemovals(blockedSearch).filter(removal => matchesCardFilters(base, removal.filters));
+assert.deepEqual(viableRemovals.map(removal => [removal.field, removal.value]), [['status', 'reserved']]);
+assert.equal(viableRemovals[0].filters.query, blockedSearch.query);
+assert.deepEqual(viableRemovals[0].filters.cost, blockedSearch.cost);
+const keywordRemovalOptions = cardFilterRemovals({ ...EMPTY_CARD_FILTERS, keywords: ['guard', 'blitz'], keywordMode: 'and' });
+assert.deepEqual(keywordRemovalOptions.map(option => option.filters.keywords), [['blitz'], ['guard']]);
+assert.deepEqual(cardFilterRemovals({ ...EMPTY_CARD_FILTERS, cost: ['1', '2'] }).map(option => option.filters.cost), [[]]);
+
 assert.ok(matchesCardFilters(changed({ text: { 'zh-Hans': '首\n尾' } }), { ...EMPTY_CARD_FILTERS, query: '首.尾' }), 'dot also matches a newline');
 assert.ok(matchesCardFilters(base, { ...EMPTY_CARD_FILTERS, query: 'test' }), 'plain search works after wildcard queries');
 const translated = changed({ title: { ...base.json.title, 'ja-JP': '歩兵部隊', 'de-DE': 'Testeinheit' }, text: { 'zh-Hans': '部署：抽取一张牌' } });
@@ -75,6 +105,9 @@ assert.ok(matchesCardFilters(changed({ set: 'OnlySpawnable' }), { ...EMPTY_CARD_
 assert.ok(matchesCardFilters(changed({ permanent_pool: true }), { ...EMPTY_CARD_FILTERS, status: ['permanent'] }));
 assert.ok(!matchesCardFilters(changed({ permanent_pool: false }), { ...EMPTY_CARD_FILTERS, status: ['permanent'] }));
 assert.ok(!matchesCardFilters(changed({ permanent_pool: true, set: 'OnlySpawnable' }), { ...EMPTY_CARD_FILTERS, status: ['permanent'] }));
+assert.ok(matchesCardFilters(changed({ permanent_pool: false }), { ...EMPTY_CARD_FILTERS, status: ['rotation'] }));
+assert.ok(!matchesCardFilters(changed({ permanent_pool: true }), { ...EMPTY_CARD_FILTERS, status: ['rotation'] }));
+assert.ok(!matchesCardFilters(changed({ permanent_pool: false, set: 'OnlySpawnable' }), { ...EMPTY_CARD_FILTERS, status: ['rotation'] }));
 assert.equal(cardStatusLabel(base), '现役');
 assert.equal(cardStatusLabel(changed({}, true)), '预备卡');
 assert.equal(cardStatusLabel(changed({ attributes: ['BecomesVeteran:vet'] })), '现役');

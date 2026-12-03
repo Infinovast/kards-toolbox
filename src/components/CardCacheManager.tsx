@@ -232,7 +232,7 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
         <div className="cache-grid-toolbar mb-4 flex flex-wrap items-center gap-2">
           <div className="library-search relative">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-kards-text-muted" />
-            <input aria-label="搜索缓存卡牌" value={query} onChange={event => setQuery(event.target.value)}
+            <input aria-label="搜索缓存卡牌" aria-keyshortcuts="/" value={query} onChange={event => setQuery(event.target.value)}
               onKeyDown={event => {
                 if (event.key === 'Escape' && query && !event.nativeEvent.isComposing) {
                   event.preventDefault();
@@ -279,7 +279,7 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
             <span>共 {filtered.length} 张</span>
             {deleteButton(filtered.flatMap(entry => [entry.full, entry.thumbnail].filter(part => part.status === 'cached' || part.status === 'failed').map(part => part.key)), `当前筛选的 ${filtered.length} 张卡牌的图片缓存和失败记录`, '删除当前筛选缓存')}
           </div>
-          <PageIndicator page={currentPage} pageCount={pages} onChange={setPage} />
+          <PageIndicator page={currentPage} pageCount={pages} onChange={setPage} pageArrows />
         </div>
       </section>
     </details>

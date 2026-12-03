@@ -160,9 +160,10 @@ with sync_playwright() as playwright:
     expect(overlay).to_have_count(0)
 
     statuses = page.get_by_role('group', name='卡牌状态筛选', exact=True)
-    expect(statuses.get_by_role('button')).to_have_text(['全部', '现役', '预备', '常备', '衍生'])
-    for label, count in [('现役', 9), ('预备', 0), ('常备', 1), ('衍生', 2), ('全部', 11)]:
-        statuses.get_by_role('button', name=label, exact=True).click()
+    expect(statuses.get_by_role('button')).to_have_text(['现役', '常备', '衍生'])
+    expect(statuses.locator('button[aria-pressed="true"]')).to_have_count(0)
+    for before, label, count in [('现役', '现役', 9), ('现役', '预备', 0), ('常备', '常备', 1), ('常备', '轮换', 8), ('衍生', '衍生', 2)]:
+        statuses.get_by_role('button', name=before, exact=True).click()
         expect(statuses.locator('button[aria-pressed="true"]')).to_have_count(1)
         expect(statuses.get_by_role('button', name=label, exact=True)).to_have_attribute('aria-pressed', 'true')
         result_count(count)
@@ -184,7 +185,7 @@ with sync_playwright() as playwright:
     expect(overlay.locator('aside dd').first).to_have_text('现役，衍生卡')
     overlay.press('Escape')
     expect(overlay).to_have_count(0)
-    statuses.get_by_role('button', name='全部', exact=True).click()
+    page.get_by_role('button', name='清除筛选', exact=True).click()
     result_count(11)
 
     countries = open_select('阵营筛选')

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CARD_FACTIONS, CARD_RARITIES, CARD_TYPES, type CardLanguage } from '../types/card';
+import { CARD_FACTIONS, CARD_RARITIES, CARD_TYPES, factionLabel, typeLabel, type CardLanguage } from '../types/card';
 import CustomSelect, { type SelectOption } from './CustomSelect';
 import SymbolFilter from './SymbolFilter';
 import KreditLabel from './KreditLabel';
-import { selectCardFilterKeywords, type CardFilters } from '../lib/cardFilters';
+import { selectCardFilterKeywords, type CardFilterField, type CardFilters } from '../lib/cardFilters';
 import { CARD_SUBTYPES } from '../lib/cardSubtypes';
 import { KEYWORD_FILTER_GROUPS } from '../lib/cardKeywords';
 import { factionIcon, RARITY_ICONS, SET_ICONS, SUBCLASS_ICONS, TYPE_ICONS } from '../lib/assetCatalog';
@@ -19,6 +19,22 @@ export function FilterIcon({ src, fullColor = false }: { src: string; fullColor?
 const englishNations: Record<string, string> = { Soviet: 'Soviet', USA: 'USA', Anzac: 'ANZAC' };
 const englishTypes: Record<string, string> = { infantry: 'Infantry', tank: 'Tank', fighter: 'Fighter', bomber: 'Bomber', artillery: 'Artillery', order: 'Order', countermeasure: 'Countermeasure' };
 const rarityLabels = { Standard: '普通', Limited: '稀有', Special: '特殊', Elite: '精英' };
+const serviceStatuses = [
+  { value: 'active', label: '现役' },
+  { value: 'reserved', label: '预备' },
+] as const;
+const poolStatuses = [
+  { value: 'permanent', label: '常备' },
+  { value: 'rotation', label: '轮换' },
+] as const;
+const generatedStatuses = [
+  { value: 'veteran', label: '老兵' },
+  { value: 'weather', label: '天气' },
+  { value: 'research', label: '研发' },
+  { value: 'punishment', label: '惩戒' },
+  { value: 'other', label: '其他' },
+];
+const generatedStatus = { value: 'generated', label: '衍生' };
 const setDefinitions = [
   ['Base', '基础', 'Base'], ['OceaniaStorm', '澳新风暴', 'Oceania Storm'], ['Homefront', '国土阵线', 'Homefront'],
   ['NavalWarfare', '海战', 'Naval Warfare'], ['BloodAndIron', '血与铁', 'Blood and Iron'], ['CovertOps', '秘密行动', 'Covert Ops'],
@@ -60,29 +76,68 @@ export function expansionLabel(set: string | undefined, language: CardLanguage):
   return definition?.[chinese(language) ? 1 : 2] || set || '—';
 }
 
+const filterGroupLabels: Record<CardFilterField, string> = {
+  cost: '费用', factions: '阵营', cardType: '类型', rarity: '稀有度', subtypes: '子类', keywords: '词条',
+  keywordCount: '词条数量', status: '状态', expansion: '扩展包', alternateArtOnly: '仅异画', historyCardIds: '历史改动',
+};
+
+export function cardFilterRemovalLabel(field: CardFilterField, value?: string) {
+  if (!value) return filterGroupLabels[field];
+  switch (field) {
+    case 'cost': return `${value}${value === '7' ? '+' : ''} 费`;
+    case 'factions': return factionLabel(value);
+    case 'cardType': return typeLabel(value);
+    case 'rarity': return rarityLabels[value as keyof typeof rarityLabels] || value;
+    case 'subtypes': return CARD_SUBTYPES.find(item => item.id === value)?.name['zh-Hans'] || value;
+    case 'keywords': return KEYWORD_FILTER_GROUPS.flatMap(group => group.keywords).find(item => item.id === value)?.label || value;
+    case 'keywordCount': return `${value} 个词条`;
+    case 'status': return [...serviceStatuses, ...poolStatuses, generatedStatus, ...generatedStatuses].find(item => item.value === value)?.label || value;
+    case 'expansion': return expansionLabel(value, 'zh-Hans');
+    default: return filterGroupLabels[field];
+  }
+}
+
+function CardStatusCycle({ options, value, onChange }: {
+  options: readonly [{ value: string; label: string }, { value: string; label: string }];
+  value: string[];
+  onChange: (value: string[]) => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [first, second] = options;
+  const displayed = value.includes(second.value) ? second : first;
+  const selected = value.includes(displayed.value);
+  const nextValue = value.includes(first.value) ? second.value : first.value;
+
+  useEffect(() => {
+    const element = button.current;
+    const wheel = (event: WheelEvent) => {
+      if (!event.deltaY || event.ctrlKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onChange([nextValue]);
+    };
+    element?.addEventListener('wheel', wheel, { passive: false });
+    return () => element?.removeEventListener('wheel', wheel);
+  }, [nextValue, onChange]);
+
+  return <button ref={button} type="button" aria-pressed={selected} title={`点击、滚轮或方向键切换${first.label}与${second.label}`}
+    onClick={() => onChange([nextValue])} onKeyDown={event => {
+      if (event.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      onChange([nextValue]);
+    }}>{displayed.label}</button>;
+}
+
 export function CardStatusSelect({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
-  const categories = [
-    { value: 'veteran', label: '老兵' },
-    { value: 'weather', label: '天气' },
-    { value: 'research', label: '研发' },
-    { value: 'punishment', label: '惩戒' },
-    { value: 'other', label: '其他' },
-  ];
-  const current = value[0] || 'All';
-  const allGenerated = value.includes('generated') || categories.every(item => value.includes(item.value));
-  const selectedCategories = allGenerated ? categories.map(item => item.value) : value.filter(item => categories.some(category => category.value === item));
+  const allGenerated = value.includes(generatedStatus.value) || generatedStatuses.every(item => value.includes(item.value));
+  const selectedCategories = allGenerated ? generatedStatuses.map(item => item.value) : value.filter(item => generatedStatuses.some(category => category.value === item));
   return <div role="group" aria-label="卡牌状态筛选" className="card-status-buttons">
-    {[
-      { value: 'All', label: '全部' },
-      { value: 'active', label: '现役' },
-      { value: 'reserved', label: '预备' },
-      { value: 'permanent', label: '常备' },
-    ].map(item => <button key={item.value} type="button" aria-pressed={current === item.value}
-      onClick={() => onChange(item.value === 'All' ? [] : [item.value])}>{item.label}</button>)}
+    <CardStatusCycle options={serviceStatuses} value={value} onChange={onChange} />
+    <CardStatusCycle options={poolStatuses} value={value} onChange={onChange} />
     <div className="card-status-generated">
-      <button type="button" aria-pressed={allGenerated} onClick={() => onChange(['generated'])}>衍生</button>
+      <button type="button" aria-pressed={allGenerated} onClick={() => onChange([generatedStatus.value])}>{generatedStatus.label}</button>
       <CustomSelect label="衍生分类筛选" className="card-status-expand" multiple value={selectedCategories}
-        onChange={selected => onChange(selected.length === categories.length ? ['generated'] : selected)} options={categories} />
+        onChange={selected => onChange(selected.length === generatedStatuses.length ? [generatedStatus.value] : selected)} options={generatedStatuses} />
     </div>
   </div>;
 }

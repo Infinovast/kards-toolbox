@@ -6,6 +6,7 @@ import { CARD_TYPES } from '../types/card';
 import { FilterIcon } from './CardFilterSelects';
 import { CardText } from './CardText';
 import KreditLabel from './KreditLabel';
+import CardStatLabel from './CardStatLabel';
 
 type Event = CardHistoryVersion['events'][number];
 
@@ -44,6 +45,7 @@ function RaritySymbol({ name }: { name: string }) {
 
 function HistoryAttributeValue({ field, value }: { field: CardHistoryAttributeField; value: string | number }) {
   if (field === 'kredits' || field === 'operationCost') return <KreditLabel cost={value} compact />;
+  if (field === 'attack' || field === 'defense') return <CardStatLabel kind={field} value={value} />;
   if (field === 'rarity') return <RaritySymbol name={String(value)} />;
   if (field === 'type') {
     const label = value === '炮兵' ? '火炮' : value === '反制' ? '反制指令' : value;

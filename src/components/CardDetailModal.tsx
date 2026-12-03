@@ -22,6 +22,7 @@ import { isGeneratedCard } from '../lib/cardFilters';
 import type { CardDetailItem } from '../lib/cardDetailPaging';
 import useCardDetailPaging from '../lib/useCardDetailPaging';
 import KreditLabel from './KreditLabel';
+import CardStatLabel from './CardStatLabel';
 
 const CardHistory = lazy(() => import('./CardHistory'));
 
@@ -51,7 +52,9 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
   const closing = useRef(false);
   const requestCloseRef = useRef<() => void>(() => { });
   const [isClosing, setIsClosing] = useState(false);
-  const [arrived, setArrived] = useState(!origin);
+  const [openingComplete, setOpeningComplete] = useState(!origin);
+  const [paging, setPaging] = useState(false);
+  const arrived = openingComplete && !paging;
   const close = useRef(onClose);
   close.current = onClose;
   const repeatSource = useRef(onSourceDoubleClick);
@@ -77,19 +80,19 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
     item: card ? { card } : headquarters ? { headquarters } : undefined, mode: 'modal',
     onSelect: item => { setCard(item.card || null); setHeadquarters(item.headquarters); },
     onReveal: async item => { currentOrigin.current = await onNavigate?.(item); },
-    onMoving: moving => { entrance.current?.cancel(); setArrived(!moving); },
+    onMoving: moving => { entrance.current?.cancel(); setPaging(moving); },
   });
   useEffect(() => { setCard(initialCard || null); setHeadquarters(initialHeadquarters); currentOrigin.current = origin; relatedHistory.current = []; }, [initialCard, initialHeadquarters]);
   useLayoutEffect(() => { if (rightPanel.current) rightPanel.current.scrollTop = 0; }, [card, headquarters]);
   useLayoutEffect(() => {
     const element = art.current;
     if (!element || !origin || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setArrived(true);
+      setOpeningComplete(true);
       return;
     }
     const target = element.getBoundingClientRect();
-    if (!target.width || !target.height) { setArrived(true); return; }
-    setArrived(false);
+    if (!target.width || !target.height) { setOpeningComplete(true); return; }
+    setOpeningComplete(false);
     const x = origin.left + origin.width / 2 - target.left - target.width / 2;
     const y = origin.top + origin.height / 2 - target.top - target.height / 2;
     const animation = element.animate([
@@ -97,7 +100,7 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
       { transform: 'translate(0, 0) scale(1)', opacity: 1 },
     ], { duration: origin.kind === 'strip' ? 380 : 340, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'both' });
     entrance.current = animation;
-    animation.onfinish = () => { if (!closing.current) setArrived(true); animation.cancel(); };
+    animation.onfinish = () => { if (!closing.current) setOpeningComplete(true); animation.cancel(); };
     // Finish cleanly when the destination changes while the card is moving.
     const finish = () => { if (!closing.current) animation.finish(); };
     window.addEventListener('resize', finish);
@@ -165,7 +168,7 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
   const isUnit = !['order', 'countermeasure'].includes(type);
   const setName = card ? expansionLabel(card.json.set, language) : '';
   const faction = card?.json.faction || (headquarters?.nation === 'Blank' ? 'Neutral' : headquarters?.nation) || 'Neutral';
-  return createPortal(<div ref={overlay} className="card-detail-overlay" data-phase={isClosing ? 'closing' : arrived ? 'ready' : 'moving'} data-origin={origin?.kind}>
+  return createPortal(<div ref={overlay} className="card-detail-overlay" data-phase={isClosing ? 'closing' : paging ? 'paging' : arrived ? 'ready' : 'moving'} data-origin={origin?.kind}>
     <div ref={backdrop} className="card-detail-backdrop" onClick={requestClose} />
     <section ref={panel} role="dialog" aria-modal="true" aria-label={'卡牌详情：' + title}
       tabIndex={-1} onKeyDown={event => {
@@ -203,7 +206,10 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
           {card && cardText(card, language) && <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-kards-text"><CardText text={cardText(card, language)} /></p>}
           {card && <dl className="card-detail-section grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm">
             <dt>部署费用</dt><dd><KreditLabel cost={card.json.kredits} compact /></dd>
-            {isUnit && <><dt>行动费用</dt><dd><KreditLabel cost={card.json.operationCost} compact /></dd><dt>攻击 / 防御</dt><dd>{card.json.attack ?? '—'} / {card.json.defense ?? '—'}</dd></>}
+            {isUnit && <>
+              <dt>行动费用</dt><dd><KreditLabel cost={card.json.operationCost} compact /></dd>
+              <dt>攻击 / 防御</dt><dd className="flex items-center gap-1"><CardStatLabel kind="attack" value={card.json.attack} /> / <CardStatLabel kind="defense" value={card.json.defense} /></dd>
+            </>}
             {card.json.set && card.json.set !== 'OnlySpawnable' && <><dt>扩展包</dt><dd className="flex items-center gap-1"><span className="h-5 w-5 shrink-0"><FilterIcon src={SET_ICONS[card.json.set] || SET_ICONS.All} /></span>{setName}</dd></>}
             <dt>卡组码 ID</dt><dd>{card.importId || '无'}</dd>
             <dt>卡牌 ID</dt><dd className="break-all">{card.cardId}</dd>

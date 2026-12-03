@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Redo2, Save, Search, Undo2, X } from 'lucide-react';
+import { Check, Redo2, Save, Undo2, X } from 'lucide-react';
 import localforage from 'localforage';
 import { queueUserDataTask, saveUserData } from '../lib/userDataStorage';
 import { cardDisplayTitle, cardTitle, factionLabel, type KardsCardRecord } from '../types/card';
@@ -19,14 +19,14 @@ import { DEFAULT_DECK_RULES, deckRuleSet, validateDeck, type DeckRuleSet } from 
 import { defaultHeadquartersForNation, headquartersForDeck, type HeadquartersAsset } from '../lib/cardAssets';
 import { CardFace, RaritySlots } from './CardFace';
 import ReservedBadge from './ReservedBadge';
-import SearchClearButton from './SearchClearButton';
+import { CardSearchInput, CardSearchFeedback } from './CardSearch';
 import DeckCountIndicator from './DeckCountIndicator';
 import DeckCostChart from './DeckCostChart';
 import DeckCardMotion, { useDeckCardMotion } from './DeckCardMotion';
-import { CARD_SEARCH_HINT, EMPTY_CARD_FILTERS, isGeneratedCard, isInBuilderPool, matchesCardFilters, type CardFilters } from '../lib/cardFilters';
+import { EMPTY_CARD_FILTERS, isGeneratedCard, isInBuilderPool, type CardFilters } from '../lib/cardFilters';
 import { deckBuilderReducer, type DeckBuilderState } from '../lib/deckBuilderHistory';
 import { defaultDeckName } from '../lib/deckName';
-import useSearchContentWidth from '../lib/useSearchContentWidth';
+import useCardSearch from '../lib/useCardSearch';
 
 export interface BuilderDeck {
   id?: string;
@@ -43,9 +43,9 @@ interface Draft {
   deckId?: string;
   headquartersId?: string;
 }
-const inputClass = 'rounded border border-kards-border bg-kards-input-bg px-3 py-2 text-sm text-kards-text';
 const POOL_CARD_DRAG_TYPE = 'application/x-kards-pool-card';
 const DECK_CARD_DRAG_TYPE = 'application/x-kards-deck-card';
+const DEFAULT_BUILDER_FILTERS: CardFilters = { ...EMPTY_CARD_FILTERS, status: ['active'] };
 
 export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active = true, exitRequestRef }: {
   active?: boolean;
@@ -65,8 +65,7 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
   const initialState = useRef<DeckBuilderState | null>(null);
   const afterLeave = useRef<(() => void) | undefined>(undefined);
   const { mainNation, allyNation, headquartersId, entries, deckName, deckId } = history.present;
-  const [filters, setFilters] = useState<CardFilters>({ ...EMPTY_CARD_FILTERS, status: ['active'] });
-  const { searchRef, measureRef: searchMeasureRef } = useSearchContentWidth(66);
+  const [filters, setFilters] = useState<CardFilters>(DEFAULT_BUILDER_FILTERS);
   const setFilter = <K extends keyof CardFilters,>(key: K, value: CardFilters[K]) => setFilters(current => ({ ...current, [key]: value }));
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [filters, mainNation, allyNation, cards]);
@@ -131,7 +130,7 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
         deckName: initialDeck.name || defaultDeckName(decoded.mainNation, decoded.allyNation), deckId: initialDeck.id,
       };
       rememberInitial(value); dispatch({ type: 'reset', value });
-      setFilters(current => ({ ...current, status: cards.some(card => card.reserved && (decoded.counts.get(card.importId) || 0) > 0) ? [] : ['active'] }));
+      setFilters(current => ({ ...current, status: cards.some(card => card.reserved && (decoded.counts.get(card.importId) || 0) > 0) ? [] : DEFAULT_BUILDER_FILTERS.status }));
       setMessage('');
     } catch (error) { setMessage(String(error)); }
   }, [initialDeck, draftLoaded]);
@@ -159,7 +158,9 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
   const rules = DEFAULT_DECK_RULES[ruleSet];
   const totalCards = [...entries.values()].reduce((sum, count) => sum + count, 0);
   const warnings = validateDeck(entries, cardsById, mainNation, allyNation, rules);
-  const matchingCards = useMemo(() => cards.filter(card => isInBuilderPool(card, mainNation, allyNation) && matchesCardFilters(card, filters)), [cards, mainNation, allyNation, filters]);
+  const eligibleCards = useMemo(() => cards.filter(card => isInBuilderPool(card, mainNation, allyNation)), [cards, mainNation, allyNation]);
+  const search = useCardSearch(eligibleCards, filters, setFilters, DEFAULT_BUILDER_FILTERS);
+  const matchingCards = search.matches;
   const pool = useCardPoolLayout('builder', matchingCards, page, setPage);
   const expansions = useMemo(() => [...new Set(cards.filter(card => !isGeneratedCard(card)).map(card => card.json.set).filter(Boolean))].sort(), [cards]);
   const sortedEntries = useMemo(() => [...entries].sort(([leftId], [rightId]) => {
@@ -294,13 +295,13 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
     <div className="flex min-h-0 flex-1 gap-4">
     <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
       <div className="builder-pool-toolbar">
-        <div ref={searchRef} className="builder-search relative"><span ref={searchMeasureRef} aria-hidden="true" className="library-search-measure">{filters.query || '搜索'}</span><Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-kards-text-muted" /><input title={CARD_SEARCH_HINT} aria-label="构筑搜索卡牌" value={filters.query} onChange={(e) => setFilter('query', e.target.value)} onKeyDown={event => { if (event.key === 'Escape' && filters.query && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); setFilter('query', ''); } }} placeholder="搜索" className={`${inputClass} w-full !pl-7 !pr-9`} /><SearchClearButton label="清除构筑搜索" value={filters.query} onClear={() => setFilter('query', '')} /></div>
-        <button type="button" aria-pressed={!filters.status.includes('active')} className="builder-reserved-toggle" onClick={() => setFilter('status', filters.status.includes('active') ? [] : ['active'])}>含预备</button>
+        <CardSearchInput search={search} builder />
+        <button type="button" aria-pressed={!filters.status.includes('active')} className="builder-reserved-toggle" onClick={() => setFilter('status', filters.status.includes('active') ? [] : DEFAULT_BUILDER_FILTERS.status)}>含预备</button>
         <BuilderExpansionFilter value={filters.expansion} onChange={expansion => setFilter('expansion', expansion)} expansions={expansions} />
         <p className="library-result-count ml-auto">找到 <strong>{matchingCards.length.toLocaleString()}</strong> 张</p>
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={pool.ref} style={pool.style} data-testid="builder-grid" data-capacity={pool.capacity} onDragOver={event => { if (hasDragType(event, DECK_CARD_DRAG_TYPE)) { event.preventDefault(); setDragOverZone('pool'); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverZone(null); }} onDrop={handleDropToPool} className={`card-gallery card-gallery-builder min-h-0 flex-1 rounded ${dragOverZone === 'pool' ? 'ring-2 ring-kards-gold/70' : ''}`}>
+        <div ref={pool.ref} style={pool.style} data-testid="builder-grid" data-card-search-results data-capacity={pool.capacity} onDragOver={event => { if (hasDragType(event, DECK_CARD_DRAG_TYPE)) { event.preventDefault(); setDragOverZone('pool'); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverZone(null); }} onDrop={handleDropToPool} className={`card-gallery card-gallery-builder relative min-h-0 flex-1 rounded ${dragOverZone === 'pool' ? 'ring-2 ring-kards-gold/70' : ''}`}>
           {matchingCards.slice(pool.start, pool.end).map((card) => <div key={card.importId} data-pool-card-id={card.importId} className="card-tile">
             <button disabled={!active || !draftLoaded} draggable={active} onDragStart={event => { event.dataTransfer.setData(POOL_CARD_DRAG_TYPE, card.importId); event.dataTransfer.effectAllowed = 'copy'; }}
               onClick={event => {
@@ -315,10 +316,10 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
             </button>
             <RaritySlots rarity={card.json.rarity} count={entries.get(card.importId) || 0} />
           </div>)}
-          {!matchingCards.length && <p className="col-span-full self-center text-center text-sm text-kards-text-muted">没有匹配的卡牌，请调整筛选条件或右侧主盟国</p>}
+          <CardSearchFeedback search={search} />
         </div>
       </div>
-      <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={pool.turnPage} />
+      <PageIndicator page={pool.page} pageCount={pool.pageCount} onChange={pool.turnPage} pageArrows />
     </section>
     <aside onDragOver={event => { if (hasDragType(event, POOL_CARD_DRAG_TYPE)) { event.preventDefault(); setDragOverZone('deck'); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverZone(null); }} onDrop={handleDropToDeck} className={`builder-sidebar w-[300px] shrink-0 overflow-hidden rounded-lg border border-kards-border glass-panel xl:w-[340px] ${dragOverZone === 'deck' ? 'ring-2 ring-kards-gold/70' : ''}`}>
       <div className="builder-sidebar-header builder-sidebar-bar"><h2 className="font-bold text-kards-text">{deckId ? '编辑卡组' : '当前卡组'}</h2><DeckCountIndicator compact fullColorNations mainNation={mainNation} allyNation={allyNation} mainCount={mainCount} allyCount={allyCount} allyLimit={rules.maxAllyCards} total={totalWithHeadquarters} limit={deckLimit} /></div>

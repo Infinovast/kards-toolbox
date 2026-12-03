@@ -145,7 +145,7 @@ with sync_playwright() as p:
     expect(page.get_by_role('button', name='清除搜索', exact=True).locator('svg.lucide-trash-2')).to_have_count(1)
     page.get_by_role('button', name='清除搜索', exact=True).click()
 
-    # Numeric inference uses the full library and is only offered for scarce text results.
+    # Numeric suggestions sit below the search and keep the current filters.
     numeric_queries = page.evaluate('''async () => {
       const {loadCardDatabase} = await import('/src/types/card.ts');
       const {matchesCardFilters, EMPTY_CARD_FILTERS} = await import('/src/lib/cardFilters.ts');
@@ -161,34 +161,133 @@ with sync_playwright() as p:
         }
       }
       const all=[...counts].map(([query,count]) => ({query,count,literal:cards.filter(card => matchesCardFilters(card,{...EMPTY_CARD_FILTERS,query})).length}));
+      const active = all.map(item => ({...item, count: cards.filter(card => matchesCardFilters(card,
+        {...EMPTY_CARD_FILTERS, query: 'x'+item.query, status: ['active']})).length, total: item.count}));
       return {scarce:[3,4].map(length => all.find(item => item.query.length===length && item.literal<=3)),
-        common:all.find(item => item.literal>3)};
+        common:all.find(item => item.literal>3), filtered:active.find(item => item.count>0 && item.count<item.total),
+        excluded:active.find(item => item.count===0)};
     }''')
     hint = page.get_by_role('button', name=re.compile('^属性数值搜索找到了'))
-    assert all(numeric_queries['scarce']), numeric_queries
-    for candidate in numeric_queries['scarce']:
-        search.fill(candidate['query'])
+    candidates = [*numeric_queries['scarce'], numeric_queries.get('common')]
+    assert all(candidates), numeric_queries
+    hint_copy = hint.locator('.custom-select-option-copy')
+    hint_arrow = hint.locator('svg.lucide-arrow-right')
+    for candidate in candidates:
+        query = candidate['query']
+        search.fill(query)
         expect(hint).to_be_visible()
-        expect(hint.locator('strong')).to_have_text(f'{candidate["count"]:,}')
-        expect(search).to_have_value(candidate['query'])
-        hint.click()
-        expect(search).to_have_value('x'+candidate['query'])
+        expect(hint_copy.locator('span')).to_have_text(f'属性数值搜索找到了{candidate["count"]:,}个结果')
+        operation = f'{query[1]}油' if len(query) == 4 else ''
+        expect(hint_copy.locator('small')).to_have_text(f'{query[0]}费{operation} {query[-2]}攻{query[-1]}防')
+        expect(search).to_have_value(query)
+        expect(page.locator('.library-result-count strong')).to_have_text(f'{candidate["literal"]:,}')
+        panel = page.locator('.library-search-suggestion')
+        anchor, bounds = search.bounding_box(), panel.bounding_box()
+        assert abs(bounds['x'] - anchor['x']) < 1 and abs(bounds['y'] - anchor['y'] - anchor['height'] - 6) < 1
+        button, copy, arrow = hint.bounding_box(), hint_copy.bounding_box(), hint_arrow.bounding_box()
+        assert arrow['x'] > copy['x'] + copy['width']
+        assert abs(arrow['y'] + arrow['height'] / 2 - button['y'] - button['height'] / 2) < 1
+        hint_arrow.click()
+        expect(search).to_have_value('x'+query)
+        expect(search).to_be_focused()
         expect(page.locator('.library-result-count strong')).to_have_text(f'{candidate["count"]:,}')
         expect(hint).to_have_count(0)
-    candidate = numeric_queries['scarce'][0]
-    page.get_by_role('group', name='卡牌状态筛选', exact=True).get_by_role('button', name='衍生', exact=True).click()
+    search.fill(candidates[0]['query'])
+    search.press('Enter')
+    expect(search).to_have_value('x'+candidates[0]['query'])
+    expect(hint).to_have_count(0)
+    candidate = numeric_queries['filtered']
+    active_status = page.get_by_role('group', name='卡牌状态筛选', exact=True).get_by_role('button', name='现役', exact=True)
+    active_status.click()
     search.fill(candidate['query'])
     expect(hint.locator('strong')).to_have_text(f'{candidate["count"]:,}')
-    hint.click()
-    expect(page.get_by_role('group', name='卡牌状态筛选', exact=True).get_by_role('button', name='全部', exact=True)).to_have_attribute('aria-pressed','true')
+    search.press('ArrowDown')
+    expect(hint).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(search).to_be_focused()
+    expect(search).to_have_value(candidate['query'])
+    expect(active_status).to_have_attribute('aria-pressed','true')
+    expect(hint).to_have_count(0)
+    search.fill('')
+    search.fill(candidate['query'])
+    search.press('ArrowDown')
+    expect(hint).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(search).to_have_value('x'+candidate['query'])
+    expect(active_status).to_have_attribute('aria-pressed','true')
     expect(page.locator('.library-result-count strong')).to_have_text(f'{candidate["count"]:,}')
-    for query in ['99','9999','99999','12a','x'+candidate['query']]:
+    search.fill(numeric_queries['excluded']['query'])
+    expect(hint).to_have_count(0)
+    page.get_by_role('button', name='清除筛选', exact=True).click()
+    for query in ['99','9999','99999','12a','x'+candidate['query'], 'X'+candidate['query']]:
         search.fill(query)
         expect(hint).to_have_count(0)
-    if numeric_queries['common']:
-        search.fill(numeric_queries['common']['query'])
-        expect(hint).to_have_count(0)
     page.get_by_role('button',name='清除搜索',exact=True).click()
+
+    # Pinyin suggestions use the same keyboard interaction and only appear when the filters allow a match.
+    pinyin_hint = page.get_by_role('button', name=re.compile('^拼音搜索找到了'))
+    search.fill('di 13 long qi bin tuan')
+    expect(pinyin_hint.locator('small')).to_have_text('第 13 龙骑兵团')
+    search.press('ArrowDown')
+    expect(pinyin_hint).to_be_focused()
+    page.keyboard.press('ArrowUp')
+    expect(search).to_be_focused()
+    search.press('ArrowDown')
+    page.keyboard.press('Enter')
+    expect(search).to_have_value('py:di 13 long qi bin tuan')
+    expect(pinyin_hint).to_have_count(0)
+    expect(page.get_by_role('button', name='查看第 13 龙骑兵团', exact=True)).to_be_visible()
+
+    search.fill('z')
+    expect(pinyin_hint).to_have_count(0)
+    search.fill('js')
+    expect(pinyin_hint).to_be_visible()
+    search.fill('JSZY')
+    pinyin_hint.click()
+    expect(search).to_have_value('py:JSZY')
+    expect(page.get_by_role('button', name='查看急速增援', exact=True)).to_be_visible()
+    search.fill('di 13 long qi bin tuan')
+    status = page.get_by_role('group', name='卡牌状态筛选', exact=True)
+    service_status = status.get_by_role('button', name=re.compile('^(现役|预备)$'))
+    service_status.click()
+    service_status.click()
+    expect(service_status).to_have_text('预备')
+    cost = page.get_by_role('button', name='费用 1K', exact=True)
+    cost.click()
+    search.fill('py:di 13 long qi bin tuan')
+    search_only = page.get_by_role('button', name='单独搜索找到了 1 个结果', exact=True)
+    remove_query = page.get_by_role('button', name=re.compile('^移除搜索词后有 [\\d,]+ 张$'))
+    for action in [search_only, remove_query]:
+        expect(action.locator('svg.lucide-arrow-right')).to_be_visible()
+    expect(page.locator('.library-empty-content').get_by_text('点击查看')).to_have_count(0)
+    remove_query.click()
+    expect(search).to_have_value('')
+    expect(cost).to_have_attribute('aria-pressed', 'true')
+    expect(service_status).to_have_attribute('aria-pressed', 'true')
+    search.fill('py:di 13 long qi bin tuan')
+    search_only.click()
+    expect(search).to_have_value('py:di 13 long qi bin tuan')
+    expect(cost).to_have_attribute('aria-pressed', 'false')
+    expect(service_status).to_have_attribute('aria-pressed', 'false')
+
+    search.fill('ji su zen yuan')
+    expect(pinyin_hint.locator('small')).to_have_text('急速增援')
+    active_status.click()
+    expect(pinyin_hint).to_have_count(0)
+    cost.click()
+    search.fill('py:ji su zen yuan')
+    remove_active = page.get_by_role('button', name='移除「现役」后有 1 张', exact=True)
+    expect(remove_active).to_be_visible()
+    expect(page.get_by_role('button', name=re.compile('^移除「1 费」'))).to_have_count(0)
+    remove_active.click()
+    expect(search).to_have_value('py:ji su zen yuan')
+    expect(cost).to_have_attribute('aria-pressed', 'true')
+    expect(active_status).to_have_attribute('aria-pressed', 'false')
+    expect(page.get_by_role('button', name='查看急速增援', exact=True)).to_be_visible()
+    page.get_by_role('button', name='清除筛选', exact=True).click()
+    search.fill('zzzzzz')
+    expect(pinyin_hint).to_have_count(0)
+    page.get_by_role('button', name='清除搜索', exact=True).click()
 
     # OR -> AND -> NOT forwards, with right-click reversing and wrapping.
     page.get_by_role('combobox', name='词条筛选', exact=True).click()
@@ -328,7 +427,10 @@ with sync_playwright() as p:
     expect(page.locator('.library-result-count strong')).to_have_text('0')
     expect(cache_button).to_have_count(0)
     page.get_by_role('button', name='清除搜索', exact=True).click()
-    page.get_by_role('group', name='卡牌状态筛选', exact=True).get_by_role('button', name='预备', exact=True).click()
+    service_status = page.get_by_role('group', name='卡牌状态筛选', exact=True).get_by_role('button', name=re.compile('^(现役|预备)$'))
+    service_status.click()
+    service_status.click()
+    expect(service_status).to_have_text('预备')
     for theme in ['dark', 'light']:
         if theme == 'light': page.get_by_role('button', name='切换到浅色模式', exact=True).click()
         page.screenshot(path=str(OUT / f'library-{theme}.png'))
@@ -379,6 +481,73 @@ with sync_playwright() as p:
     bsearch.fill('构筑搜索长度检查')
     page.wait_for_function("document.querySelector('.builder-search').offsetWidth > 160")
     bsearch.fill('')
+
+    # Both entry points use the same suggestions, scoped to each eligible pool.
+    builder_grid = page.get_by_test_id('builder-grid')
+    builder_count = builder.locator('.library-result-count strong')
+    builder_numeric = builder.get_by_role('button', name=re.compile('^属性数值搜索找到了'))
+    builder_pinyin = builder.get_by_role('button', name=re.compile('^拼音搜索找到了'))
+    bsearch.fill('1404')
+    expected = builder_numeric.locator('strong').inner_text()
+    bsearch.press('ArrowDown')
+    expect(builder_numeric).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(bsearch).to_have_value('x1404')
+    expect(builder_count).to_have_text(expected)
+    expect(builder_grid.locator('[data-detail-source="158_nachschub"]')).to_be_visible()
+    expect(builder_grid.locator('[data-detail-source="1st_signal_regiment"]')).to_have_count(0)
+    bsearch.fill('1404')
+    bsearch.press('Enter')
+    expect(bsearch).to_have_value('x1404')
+
+    bsearch.fill('di158bujiying')
+    expect(builder_pinyin.locator('small')).to_have_text('第 158 补给营')
+    bsearch.press('Escape')
+    expect(bsearch).to_have_value('di158bujiying')
+    expect(builder_pinyin).to_have_count(0)
+    bsearch.fill('di13longqibingtuan')
+    expect(builder_pinyin).to_have_count(0)
+    bsearch.fill('py:di13longqibingtuan')
+    expect(builder_count).to_have_text('0')
+    expect(builder.get_by_role('button', name=re.compile('^单独搜索找到了'))).to_have_count(0)
+
+    bsearch.fill('py:di158bujiying')
+    wrong_cost = builder.get_by_role('button', name='费用 7K+', exact=True)
+    wrong_cost.click()
+    remove_cost = builder.get_by_role('button', name='移除「7+ 费」后有 1 张', exact=True)
+    expect(remove_cost).to_be_visible()
+    remove_cost.click()
+    expect(bsearch).to_have_value('py:di158bujiying')
+    expect(reserve_toggle).to_have_attribute('aria-pressed', 'true')
+    expect(builder_grid.locator('[data-detail-source="158_nachschub"]')).to_be_visible()
+    bsearch.fill('')
+
+    # The default active pool is distinct from the player's reserve toggle.
+    search_only = builder.get_by_role('button', name=re.compile('^单独搜索找到了'))
+    remove_query = builder.get_by_role('button', name=re.compile('^移除搜索词后有'))
+    include_reserved = builder.get_by_role('button', name='选择「含预备」后有 1 张', exact=True)
+    bsearch.fill('py:di158bujiying')
+    expect(search_only).to_have_text('单独搜索找到了 1 个结果')
+    expect(remove_query).to_be_visible()
+    search_only.click()
+    expect(reserve_toggle).to_have_attribute('aria-pressed', 'false')
+    expect(bsearch).to_have_value('py:di158bujiying')
+    expect(search_only).to_have_count(0)
+    expect(remove_query).to_have_count(0)
+
+    bsearch.fill(reserve['cardId'])
+    expect(builder_count).to_have_text('0')
+    expect(include_reserved).to_be_visible()
+    expect(search_only).to_have_count(0)
+    expect(remove_query).to_have_count(0)
+    include_reserved.click()
+    expect(reserve_toggle).to_have_attribute('aria-pressed', 'true')
+    expect(bsearch).to_have_value(reserve['cardId'])
+    expect(builder_grid.locator(f'[data-detail-source="{reserve["cardId"]}"]')).to_be_visible()
+    remove_query.click()
+    expect(bsearch).to_have_value('')
+    expect(reserve_toggle).to_have_attribute('aria-pressed', 'true')
+
     expansion = page.locator('.builder-expansion-filter')
     assert expansion.bounding_box()['x'] > reserve_toggle.bounding_box()['x']
     expect(page.locator('.builder-inline-filters').get_by_role('combobox', name='构筑扩展包筛选', exact=True)).to_have_count(0)

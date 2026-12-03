@@ -1,7 +1,7 @@
 {
   "name": "kards-toolbox",
   "private": true,
-  "version": "1.4.5",
+  "version": "1.5.0",
   "license": "MIT",
   "description": "KARDS Toolbox — local-first card library and deck manager for Windows.",
   "type": "module",
@@ -42,6 +42,7 @@
     "localforage": "^1.10.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "pinyin-pro": "3.29.5",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

@@ -23,7 +23,7 @@ Dependencies retain their own licenses. JavaScript and Go dependencies are recor
 
 | Component | License and requirements |
 | --- | --- |
-| React, Motion, localForage, jsQR, QRCode, react-easy-crop | MIT; retain each component's copyright and license notices |
+| React, Motion, localForage, jsQR, QRCode, react-easy-crop, pinyin-pro | MIT; retain each component's copyright and license notices |
 | Lucide | ISC; some icons originate from Feather and carry additional MIT notices. Refer to the licenses included with the component |
 | Go standard library, Brotli | BSD-3-Clause |
 | Wails, go-webview2 | MIT |

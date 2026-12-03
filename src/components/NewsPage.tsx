@@ -1,25 +1,30 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
 import { loadNewsIndex, type NewsEntry } from '../lib/newsSource';
 import NewsMonthRail, { NEWS_JUMP_OFFSET, type NewsMonth } from './NewsMonthRail';
 import NewsArticleView, { NewsLoading, NewsStatus } from './NewsArticleView';
+import NewsSearch from './NewsSearch';
 import { watchNewsListCovers } from './newsListCovers';
 import './newsPage.css';
 
 const batchSize = 10;
 
-export default function NewsPage({ articleId, onSelectArticle, dataSaver }: {
+export default function NewsPage({ articleId, onSelectArticle, dataSaver, searchTarget }: {
   articleId?: string;
   onSelectArticle: (id: string | undefined) => void;
   dataSaver: boolean;
+  searchTarget: HTMLElement | null;
 }) {
   const [news, setNews] = useState<NewsEntry[]>([]);
   const [limit, setLimit] = useState(batchSize);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [searchingAll, setSearchingAll] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const padding = useRef<HTMLDivElement>(null);
+  const seenEntryIds = useRef(new Set<string>());
   const pendingJump = useRef<string | null>(null);
   const returnTo = useRef<{ top: number; id: string; monthLabel: string | null }>(null);
 
@@ -54,6 +59,12 @@ export default function NewsPage({ articleId, onSelectArticle, dataSaver }: {
     }
     return groups;
   }, [limit, news]);
+  const loadedEntries = useMemo(() => {
+    const ids = new Set(seenEntryIds.current);
+    for (const day of days) for (const entry of day.entries) ids.add(entry.id);
+    return ids;
+  }, [days]);
+  useLayoutEffect(() => { seenEntryIds.current = loadedEntries; }, [loadedEntries]);
 
   useEffect(() => {
     if (articleId || !sentinel.current) return;
@@ -92,8 +103,8 @@ export default function NewsPage({ articleId, onSelectArticle, dataSaver }: {
   }, [articleId, days]);
 
   useLayoutEffect(() => {
-    if (!articleId && !dataSaver && viewport.current) return watchNewsListCovers(viewport.current);
-  }, [articleId, dataSaver]);
+    if (!articleId && !dataSaver && !searchingAll && viewport.current) return watchNewsListCovers(viewport.current);
+  }, [articleId, dataSaver, searchingAll]);
 
   function jump(month: NewsMonth) {
     const date = month.entries[0].date;
@@ -103,11 +114,13 @@ export default function NewsPage({ articleId, onSelectArticle, dataSaver }: {
   }
 
   function open(entry: NewsEntry, monthLabel: string | null = null) {
-    returnTo.current = { top: viewport.current?.scrollTop ?? 0, id: entry.id, monthLabel };
+    if (!articleId) returnTo.current = { top: viewport.current?.scrollTop ?? 0, id: entry.id, monthLabel };
     onSelectArticle(entry.id);
   }
 
   return <section className="news-page" aria-label="新闻">
+    {searchTarget && createPortal(<NewsSearch entries={news} loadedEntries={loadedEntries} searchingAll={searchingAll}
+      onSearchingAllChange={setSearchingAll} onOpen={open} />, searchTarget)}
     {!articleId && months.length > 0 && <NewsMonthRail months={months} viewport={viewport} onJump={jump}
       onOpen={(entry, trigger) => open(entry, trigger.getAttribute('aria-label'))} />}
     <div ref={viewport} className="news-viewport no-scrollbar" role="region" aria-label="新闻列表" tabIndex={-1} hidden={!!articleId}>

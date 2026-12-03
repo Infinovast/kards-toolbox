@@ -3,6 +3,7 @@ import { cardHasSubtype } from './cardSubtypes';
 import { cardHasKeyword, cardKeywordItems, KEYWORD_FILTER_GROUPS } from './cardKeywords';
 import cardStatusGroups from '../data/cardStatusGroups.json';
 import { alternateCardArt } from './assetCatalog';
+import { cardPinyinTerm, matchesCardPinyin } from './cardPinyin';
 
 export interface CardFilters {
   query: string;
@@ -17,6 +18,7 @@ export interface CardFilters {
   expansion: string;
   status: string[];
   alternateArtOnly?: boolean;
+  historyCardIds?: ReadonlySet<string>;
 }
 
 export const EMPTY_CARD_FILTERS: CardFilters = { query: '', factions: [], cardType: [], subtypes: [], keywords: [], keywordMode: 'or', keywordCount: 0, cost: [], rarity: [], expansion: 'All', status: [] };
@@ -35,6 +37,8 @@ let lastSearchTerm = '';
 let searchPattern: RegExp | null = null;
 let nameSearchTerm = '';
 let nameSearchPattern: RegExp | null = null;
+let lastPinyinQuery = '';
+let pinyinTerm = '';
 const searchPatternFor = (term: string) => term.includes('.')
   ? new RegExp(term.split('.').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]'), 'u') : null;
 const normalizeChineseName = (text: string) => text.replace(/[\s\p{P}\p{S}]/gu, '');
@@ -42,6 +46,13 @@ const normalizeChineseName = (text: string) => text.replace(/[\s\p{P}\p{S}]/gu, 
 function matchesCardSearch(card: KardsCardRecord, query: string) {
   const term = query.trim().toLocaleLowerCase();
   if (!term) return true;
+  if (term.startsWith('py:')) {
+    if (term !== lastPinyinQuery) {
+      lastPinyinQuery = term;
+      pinyinTerm = cardPinyinTerm(term.slice(3));
+    }
+    return matchesCardPinyin(card, pinyinTerm);
+  }
   const statsQuery = /^x(\d{3,4})$/.exec(term);
   if (statsQuery) {
     if (!['infantry', 'artillery', 'tank', 'bomber', 'fighter'].includes(card.json.type || '')) return false;
@@ -66,7 +77,23 @@ function matchesCardSearch(card: KardsCardRecord, query: string) {
 
 export function hasCardFilterConditions(filters: CardFilters) {
   return !!(filters.factions.length || filters.cardType.length || filters.subtypes.length || filters.keywords.length || filters.keywordCount
-    || filters.cost.length || filters.rarity.length || filters.status.length || filters.expansion !== 'All' || filters.alternateArtOnly);
+    || filters.cost.length || filters.rarity.length || filters.status.length || filters.expansion !== 'All' || filters.alternateArtOnly || filters.historyCardIds);
+}
+
+const removableCardFilterFields = ['cost', 'factions', 'cardType', 'rarity', 'subtypes', 'keywords', 'keywordCount', 'status', 'expansion', 'alternateArtOnly', 'historyCardIds'] as const;
+export type CardFilterField = typeof removableCardFilterFields[number];
+
+export function cardFilterRemovals(filters: CardFilters) {
+  return removableCardFilterFields.flatMap(field => {
+    const current = filters[field];
+    if (!current || current === EMPTY_CARD_FILTERS[field] || (Array.isArray(current) && !current.length)) return [];
+    if (field === 'keywords' && filters.keywordMode !== 'or' && filters.keywords.length > 1) {
+      return filters.keywords.map(value => ({ field, value, filters: { ...filters, keywords: filters.keywords.filter(keyword => keyword !== value) } }));
+    }
+    const value = Array.isArray(current) && current.length === 1 ? current[0]
+      : typeof current === 'string' || typeof current === 'number' ? String(current) : undefined;
+    return [{ field, value, filters: { ...filters, [field]: EMPTY_CARD_FILTERS[field] } }];
+  });
 }
 
 const weatherCardIds = new Set(cardStatusGroups.weather);
@@ -94,12 +121,14 @@ function matchesStatus(card: KardsCardRecord, status: string) {
   if (status === 'active') return !card.reserved && !isGeneratedCard(card);
   if (status === 'reserved') return !!card.reserved;
   if (status === 'permanent') return isPermanentPoolCard(card);
+  if (status === 'rotation') return !card.json.permanent_pool && !isGeneratedCard(card);
   if (status === 'generated') return isGeneratedCard(card);
   return isGeneratedCard(card) && generatedCategory(card) === status;
 }
 
 export function matchesCardFilters(card: KardsCardRecord, filters: CardFilters) {
   return (!filters.alternateArtOnly || alternateCardArt(card.cardId).length > 0)
+    && (!filters.historyCardIds || filters.historyCardIds.has(card.cardId))
     && matchesCardSearch(card, filters.query)
     && (!filters.factions.length || filters.factions.some(faction => [card.json.faction, card.json.exile]
       .some(nation => typeof nation === 'string' && faction.toLowerCase() === nation.trim().toLowerCase())))

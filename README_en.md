@@ -8,7 +8,7 @@
 
 KARDS Toolbox is a local tool for KARDS players to browse cards, build and manage decks, and simulate opening card packs.
 
-Current version: **1.4.5**.
+Current version: **1.5.0**.
 
 ## Screenshots
 
@@ -38,10 +38,12 @@ The control names below are English descriptions of the Chinese interface shown 
 | --- | --- |
 | Close a floating window or cancel the current action | Esc |
 | Confirm an action | Enter |
+| Focus the search field | `/` |
+| Open the only search dropdown result, or select the first result and then open it | Enter |
 | Save and exit the deck builder | Ctrl+Enter |
 | Undo in the deck builder | Ctrl+Z |
 | Redo in the deck builder | Ctrl+Y / Ctrl+Shift+Z |
-| Change card pool pages | Mouse wheel |
+| Change pages | Mouse wheel or ← / → |
 | Switch cards in the details view | Mouse wheel |
 | Switch pack types | Mouse wheel (different halves of the window) |
 

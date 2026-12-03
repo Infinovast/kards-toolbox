@@ -23,7 +23,7 @@ KARDS Toolbox 自行编写的代码和文档采用 [MIT License](LICENSE)。该�
 
 | 组件 | 许可证及说明 |
 | --- | --- |
-| React、Motion、localForage、jsQR、QRCode、react-easy-crop | MIT；保留各组件的版权声明及许可证 |
+| React、Motion、localForage、jsQR、QRCode、react-easy-crop、pinyin-pro | MIT；保留各组件的版权声明及许可证 |
 | Lucide | ISC；部分图标源自 Feather，另有 MIT 声明，以组件附带许可证为准 |
 | Go 标准库、Brotli | BSD-3-Clause |
 | Wails、go-webview2 | MIT |

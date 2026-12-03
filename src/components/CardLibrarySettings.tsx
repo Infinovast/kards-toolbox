@@ -4,18 +4,22 @@ import { Settings } from 'lucide-react';
 import { CARD_LANGUAGES, type CardLanguage } from '../types/card';
 import CustomSelect from './CustomSelect';
 
-export default function CardLibrarySettings({ language, onLanguageChange, detailMode, onDetailModeChange, alternateArtOnly, onToggleAlternateArt }: {
+export default function CardLibrarySettings({ language, onLanguageChange, detailMode, onDetailModeChange, alternateArtOnly, onToggleAlternateArt, historyOnly, onToggleHistory }: {
   language: CardLanguage;
   onLanguageChange: (language: CardLanguage) => void;
   detailMode: 'modal' | 'sidebar';
   onDetailModeChange: (mode: 'modal' | 'sidebar') => void;
   alternateArtOnly: boolean;
   onToggleAlternateArt: () => void;
+  historyOnly: boolean;
+  onToggleHistory: () => Promise<void>;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
 
   useLayoutEffect(() => {
@@ -33,6 +37,7 @@ export default function CardLibrarySettings({ language, onLanguageChange, detail
     window.addEventListener('scroll', place, true);
     const observer = new ResizeObserver(place);
     if (trigger.current?.parentElement) observer.observe(trigger.current.parentElement);
+    if (panel.current) observer.observe(panel.current);
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); observer.disconnect(); };
   }, [open]);
 
@@ -67,7 +72,7 @@ export default function CardLibrarySettings({ language, onLanguageChange, detail
 
   return <>
     <button ref={trigger} type="button" className="library-settings-button" aria-label="卡牌库设置" title="卡牌库设置"
-      aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} data-alternate-art-filter={alternateArtOnly || undefined} onKeyDown={handleKeys}
+      aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} data-filter-active={alternateArtOnly || historyOnly || undefined} onKeyDown={handleKeys}
       onClick={() => { setPosition({ visibility: 'hidden' }); setOpen(value => !value); }}>
       <Settings aria-hidden="true" className="h-4 w-4" />
     </button>
@@ -78,8 +83,17 @@ export default function CardLibrarySettings({ language, onLanguageChange, detail
       <div className="library-settings-row"><span>详情样式</span><CustomSelect label="卡牌详情样式" value={detailMode}
         onChange={value => { onDetailModeChange(value as 'modal' | 'sidebar'); setOpen(false); }}
         options={[{ value: 'modal', label: '浮窗' }, { value: 'sidebar', label: '侧栏' }]} /></div>
-      <button type="button" className="library-alternate-art-filter" aria-pressed={alternateArtOnly}
+      <button type="button" className="library-settings-filter" aria-pressed={alternateArtOnly}
         onClick={() => { onToggleAlternateArt(); setOpen(false); }}>筛选异画卡牌</button>
+      <button type="button" className="library-settings-filter" aria-pressed={historyOnly} disabled={historyLoading}
+        onClick={async () => {
+          setHistoryLoading(true);
+          setHistoryFailed(false);
+          try { await onToggleHistory(); setOpen(false); }
+          catch { setHistoryFailed(true); panel.current?.querySelector<HTMLButtonElement>('button')?.focus(); }
+          finally { setHistoryLoading(false); }
+        }}>{historyLoading ? '正在读取历史改动…' : '筛选历史改动卡牌'}</button>
+      {historyFailed && <p role="alert" className="text-kards-text-muted">历史改动读取失败，请重试。</p>}
     </div>, document.body)}
   </>;
 }
