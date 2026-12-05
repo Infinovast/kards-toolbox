@@ -10,6 +10,7 @@ import { defaultDeckName, normalizeDeckName } from '../lib/deckName';
 import { handleDialogKeys } from '../lib/dialogKeyboard';
 import { cardDisplayTitle, factionLabel, type KardsCardRecord } from '../types/card';
 import { DeckCostColumns } from './DeckCostChart';
+import DeckCompareRadar from './DeckCompareRadar';
 import DeckCompareImage from './DeckCompareImage';
 import CardDetailModal from './CardDetailModal';
 import { CardFace } from './CardFace';
@@ -326,6 +327,7 @@ function CombinedAbilityChart({ left, right }: { left: ComparedDeck | null; righ
       })}
       <div className="deck-compare-ability-scale" aria-hidden="true"><span /><span>{[0, 50, 100].map(tick => <i key={tick} style={{ left: `${tick}%` }}>{tick}</i>)}</span><span /></div>
     </div>}
+    {ready && <DeckCompareRadar left={left?.abilities} right={right?.abilities} />}
     {decks.map((deck, i) => deck && deck.abilities.status !== 'ready' && <p key={i} role="status" className="deck-compare-ability-unavailable">{message(deck)}</p>)}
   </section>;
 }
