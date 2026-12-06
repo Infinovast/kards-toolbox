@@ -1,6 +1,8 @@
-"""Theme, over-limit editing and both export paths; no screenshots or image inspection."""
+"""Theme, over-limit editing and Canvas export; no screenshots or image inspection."""
 import copy
 import json
+import os
+import re
 import sys
 from pathlib import Path
 
@@ -8,33 +10,33 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.stdout.reconfigure(encoding='utf-8')
 ROOT = Path(__file__).resolve().parents[1]
+ORIGIN = os.environ.get('KARDS_TEST_URL', 'http://127.0.0.1:5189')
 cards = copy.deepcopy(json.loads((ROOT / 'public/data/cards.json').read_text(encoding='utf-8'))['cards'][:4])
 for card, nation, name in zip(cards, ['Germany', 'Britain', 'Neutral', 'Finland'], ['主国测试卡', '盟国测试卡', '中立测试卡', '芬兰测试卡']):
     card['json'].update(faction=nation, title={'zh-Hans': name}, rarity='Standard', type='infantry', kredits=1, set='Base')
     card['reserved'] = False
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
-    context = browser.new_context(viewport={'width': 1280, 'height': 820})
+    browser = p.chromium.launch(channel=os.environ.get('KARDS_BROWSER_CHANNEL', 'msedge'), headless=True)
+    context = browser.new_context(viewport={'width': 1280, 'height': 820}, reduced_motion='reduce')
     context.add_init_script("""
-      window.__renders = [];
       window.__themes = [];
       window.__pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=';
       window.kardsDesktop = {
         setTheme: async theme => { window.__themes.push(theme); },
-        readClipboardText: async () => '', fetchCardImage: async () => window.__pixel,
-        renderDeckImage: async request => { window.__renders.push(request); return window.__pixel; }
+        readClipboardText: async () => '', fetchCardImage: async () => window.__pixel
       };
     """)
-    context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(('http://127.0.0.1:5173', 'ws://127.0.0.1:5173', 'data:', 'blob:')) else route.abort())
+    context.route('**/*', lambda route: route.continue_() if route.request.url.startswith((ORIGIN, ORIGIN.replace('http', 'ws', 1), 'data:', 'blob:')) else route.abort())
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto('http://127.0.0.1:5173')
+    page.goto(ORIGIN)
     page.wait_for_load_state('networkidle')
     page.evaluate("""async cards => {
       const {default: store} = await import('/node_modules/.vite/deps/localforage.js');
       const {encodeDeckCode} = await import('/src/lib/deckCode.ts');
+      await store.setItem('kards_settings', {showWelcomePage:false});
       await store.setItem('kards_card_database_v1',{schemaVersion:1,active:{source:'bundled',fetchedAt:null,cards}});
       const code = encodeDeckCode('Germany','Britain',new Map([[cards[0].importId,34],[cards[1].importId,3],[cards[2].importId,2]]));
       const finnishCode = encodeDeckCode('Germany','Finland',new Map([[cards[3].importId,1]]));
@@ -84,7 +86,8 @@ with sync_playwright() as p:
         gaps = root.evaluate("""el => {
           const hq = el.querySelector('.deck-headquarters-strip .deck-card-strip-body').getBoundingClientRect();
           const row = el.querySelector('.deck-card-strip .deck-card-strip-body').getBoundingClientRect();
-          return [Math.abs(hq.left - row.left), Math.abs(hq.right - row.right)];
+          // The 16px HQ inset starts 2px before the card cost column plus its gap.
+          return [Math.abs(hq.left + 2 - row.left), Math.abs(hq.right - row.right)];
         }""")
         assert max(gaps) < 1, gaps
     check_headquarters_alignment(details)
@@ -108,30 +111,32 @@ with sync_playwright() as p:
     page.get_by_role('button', name='保存并退出', exact=True).click()
     expect(details.locator('.deck-count-value')).to_have_text('41/40')
     details.get_by_role('button', name='生成本地卡组图片', exact=True).click()
-    page.wait_for_function('window.__renders.length === 1')
-    request = page.evaluate('window.__renders[0]')
+    preview = page.get_by_role('img', name='本地卡组图片', exact=True)
+    expect(preview).to_be_visible(timeout=30000)
+    expect(preview).to_have_attribute('src', re.compile(r'^data:image/png;base64,'))
+    page.wait_for_function("image => image.naturalWidth === 2304", arg=preview.element_handle())
+    request = page.evaluate("""async () => {
+      const {default: store} = await import('/node_modules/.vite/deps/localforage.js');
+      const {decodeDeckCode, findCardsByImportId} = await import('/src/lib/deckCode.ts');
+      const saved = (await store.getItem('kards_decks')).find(deck => deck.id === 'counter');
+      const database = await store.getItem('kards_card_database_v1');
+      const index = findCardsByImportId(database.active.cards);
+      const deck = decodeDeckCode(saved.code);
+      return {title:saved.name,code:saved.code,mainNation:deck.mainNation,allyNation:deck.allyNation,limit:40,
+        cards:[...deck.counts].map(([id,count]) => ({id,count,name:index.get(id).json.title['zh-Hans'],rarity:'Standard',faction:index.get(id).json.faction,image:null}))};
+    }""")
     assert request['mainNation'] == 'Germany' and request['allyNation'] == 'Britain' and request['limit'] == 40
     assert sum(card['count'] for card in request['cards']) == 40
     assert {card['faction'] for card in request['cards']} == {'Germany', 'Britain', 'Neutral'}
-    svg = page.evaluate("""async () => {
+    svg = page.evaluate("""async request => {
       const {deckRenderCounterSvg} = await import('/src/lib/deckRenderCounter.ts');
-      return deckRenderCounterSvg(window.__renders[0], {main:'main',ally:'ally',total:'total'});
-    }""")
+      return deckRenderCounterSvg(request, {main:'main',ally:'ally',total:'total'});
+    }""", request)
     assert '>36</text>' in svg and '>3</text>' in svg and 'fill="#dc4545">41</tspan><tspan>/40' in svg
     assert '含总部' not in svg
     assert 'font-size="48"' in svg and 'height="56"' in svg
     page.get_by_role('button', name='关闭卡组图片预览', exact=True).click()
 
-    # Exercise the actual Canvas route with bundled resources, without inspecting its pixels.
-    result = page.evaluate("""async cards => {
-      delete window.kardsDesktop.renderDeckImage;
-      const {renderDeckImage} = await import('/src/lib/deckRenderer.ts');
-      const {encodeDeckCode} = await import('/src/lib/deckCode.ts');
-      const code = encodeDeckCode('Germany','Britain',new Map([[cards[0].importId,1]]));
-      const image = await renderDeckImage(code,cards,'计数器导出');
-      return image.startsWith('data:image/png;base64,') && image.length > 1000;
-    }""", cards)
-    assert result
     page.set_viewport_size({'width': 980, 'height': 640})
     page.get_by_role('button', name='编辑卡组', exact=True).click()
     expect(page.get_by_role('button', name='保存并退出')).to_be_visible()

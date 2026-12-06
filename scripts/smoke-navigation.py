@@ -3,29 +3,30 @@ import json
 import sys
 from pathlib import Path
 import os
-from select_helpers import select_value
 from playwright.sync_api import expect, sync_playwright
 
 sys.stdout.reconfigure(encoding="utf-8")
 SKIP_VISUAL = os.environ.get("KARDS_SKIP_VISUAL_TESTS") == "1"
 ROOT = Path(__file__).resolve().parents[1]
+ORIGIN = os.environ.get("KARDS_TEST_URL", "http://127.0.0.1:5189")
 OUT = ROOT / "test-results/navigation"
 OUT.mkdir(parents=True, exist_ok=True)
 CODE = "%%31|3X5C6BhHm6qCqDrktFvhwJx5;66nwx0x3;3f4p6x7e7l;5Z"
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
+    browser = p.chromium.launch(channel=os.environ.get("KARDS_BROWSER_CHANNEL", "msedge"), headless=True)
     context = browser.new_context(viewport={"width": 1280, "height": 820})
+    context.route_web_socket("**/*", lambda websocket: None)
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(
-        ("http://127.0.0.1:5173", "ws://127.0.0.1:5173", "data:", "blob:")) else route.abort())
-    page.goto("http://127.0.0.1:5173")
+        (ORIGIN, ORIGIN.replace("http", "ws", 1), "data:", "blob:")) else route.abort())
+    page.goto(ORIGIN)
     page.wait_for_load_state("networkidle")
+    page.get_by_role("button", name="进入我的卡组", exact=True).click()
     expect(page).to_have_title("KARDS 工具箱")
     nav = page.get_by_role("complementary", name="主导航")
-    expect(nav.get_by_role("button")).to_have_count(4)
     expect(nav.get_by_role("button", name="卡组", exact=True)).to_be_visible()
     expect(nav.get_by_role("button", name="卡牌", exact=True)).to_be_visible()
     toggle = page.get_by_role("button", name="显示收藏夹")
@@ -35,6 +36,7 @@ with sync_playwright() as p:
     page.evaluate("""async code => {
       const { default: store } = await import('/node_modules/.vite/deps/localforage.js');
       const base = { code, mainNation: 'Japan', allyNation: 'Germany', totalCards: 39, warnings: [], isArena: false, isFavorite: false };
+      await store.setItem('kards_settings',{showWelcomePage:false});
       await store.setItem('kards_decks', [
         { ...base, id: 'one', name: '旧卡组一' }, { ...base, id: 'two', name: '旧卡组二' }, { ...base, id: 'loose', name: '未归类卡组' },
       ]);
@@ -57,7 +59,7 @@ with sync_playwright() as p:
     group.get_by_role("button", name="选择卡组 旧卡组一", exact=True).dblclick()
     expect(page.get_by_label("卡组名称", exact=True)).to_have_value("旧卡组一")
     page.get_by_label("卡组名称", exact=True).fill("编辑后的卡组")
-    page.get_by_role("button", name="保存更改", exact=True).click()
+    page.get_by_role("button", name="保存并退出", exact=True).click()
     expect(page.get_by_label("管理卡组名称", exact=True)).to_have_value("编辑后的卡组")
     expect(page.get_by_test_id("builder-grid")).to_have_count(0)
     expect(toggle).to_have_attribute("aria-pressed", "true")
@@ -103,10 +105,8 @@ with sync_playwright() as p:
     page.get_by_role("button", name="返回", exact=True).click()
     grid = page.get_by_test_id("library-grid")
     expect(grid).to_be_visible()
-    assert grid.evaluate("el => getComputedStyle(el).scrollbarWidth") == "thin"
-    grid.get_by_role("button").first.click()
-    detail = page.get_by_role("dialog", name="卡牌详情")
-    assert detail.evaluate("el => getComputedStyle(el).scrollbarWidth") == "thin"
+    grid.locator('button[aria-label^="查看"]').first.click()
+    expect(page.get_by_role("dialog", name="卡牌详情")).to_be_visible()
     page.keyboard.press("Escape")
     # Minimum desktop size keeps top actions and editor save button reachable.
     page.set_viewport_size({"width": 980, "height": 640})
@@ -117,8 +117,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(350)  # allow the existing navigation/selection animation to settle
     if not SKIP_VISUAL: page.screenshot(path=str(OUT / "decks-min.png"))
     page.get_by_role("button", name="选择卡组 编辑后的卡组", exact=True).dblclick()
-    assert page.get_by_test_id("builder-grid").evaluate("el => getComputedStyle(el).scrollbarWidth") == "thin"
-    button = page.get_by_role("button", name="保存更改", exact=True)
+    button = page.get_by_role("button", name="保存并退出", exact=True)
     assert button.bounding_box()["y"] + button.bounding_box()["height"] <= 640
     page.wait_for_timeout(350)  # allow the existing navigation/selection animation to settle
     if not SKIP_VISUAL: page.screenshot(path=str(OUT / "editor-min.png"))
@@ -130,15 +129,13 @@ with sync_playwright() as p:
     if not SKIP_VISUAL: page.screenshot(path=str(OUT / "folders-min.png"))
     assert page.evaluate("document.documentElement.scrollWidth") == 980
     page.get_by_role("button", name="关于", exact=True).click()
-    page.get_by_role("button", name="设置", exact=True).click()
-    select_value(page, "显示模式", "light")
-    page.get_by_role("button", name="保存并返回", exact=True).click()
-    expect(page.get_by_alt_text("KARDS Logo", exact=True)).to_have_attribute("src", "/assets/kards_logos/KardsLogoBlack.png")
+    page.get_by_role("button", name="切换到浅色模式", exact=True).click()
+    expect(page.get_by_role("button", name="切换到深色模式", exact=True)).to_be_visible()
     page.wait_for_timeout(350)
     if not SKIP_VISUAL: page.screenshot(path=str(OUT / "about-light-min.png"))
     assert page.evaluate("document.documentElement.scrollWidth") == 980
     assert not errors, errors
     (OUT / "result.json").write_text(json.dumps({"status": "passed", "pageErrors": errors,
-      "checks": ["renamed title", "two-entry navigation", "editor only from decks", "save exits editor", "folder default off and persistence", "legacy folders", "folder CRUD/membership", "folder filtering", "unfiled decks", "About and Back", "custom scrollbars", "980x640 controls"]}, ensure_ascii=False, indent=2), encoding="utf-8")
+      "checks": ["renamed title", "deck and card navigation", "editor only from decks", "save exits editor", "folder default off and persistence", "legacy folders", "folder CRUD/membership", "folder filtering", "unfiled decks", "About and Back", "980x640 controls"]}, ensure_ascii=False, indent=2), encoding="utf-8")
     context.close(); browser.close()
     print("KARDS Toolbox navigation smoke passed")

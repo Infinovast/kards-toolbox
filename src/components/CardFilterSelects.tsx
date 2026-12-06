@@ -10,7 +10,7 @@ import { factionIcon, RARITY_ICONS, SET_ICONS, SUBCLASS_ICONS, TYPE_ICONS } from
 
 export function FilterIcon({ src, fullColor = false }: { src: string; fullColor?: boolean }) {
   // CSS custom-property URLs resolve against the stylesheet when mask-image is
-  // applied. Resolve against the document first, including in packaged kards://.
+  // applied. Resolve against the document first, including packaged desktop resources.
   const maskUrl = new URL(src, document.baseURI).href;
   return fullColor ? <img className="filter-symbol-image" src={src} alt="" />
     : <span className="filter-symbol" style={{ '--filter-icon': `url("${maskUrl}")` } as CSSProperties} />;

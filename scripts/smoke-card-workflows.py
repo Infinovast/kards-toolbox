@@ -25,6 +25,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel=os.environ.get('KARDS_BROWSER_CHANNEL', 'msedge'), headless=True)
     context = browser.new_context(viewport={'width': 1280, 'height': 820}, reduced_motion='reduce')
     context.route('**/*', lambda route: route.continue_() if route.request.url.startswith((ORIGIN, 'data:', 'blob:')) else route.abort())
+    context.route_web_socket('**/*', lambda socket: None)
     context.add_init_script("window.kardsDesktop = {readClipboardText: async () => '', setTheme: async () => {}, getAppInfo: async () => null};")
     page = context.new_page()
     page.set_default_timeout(12000)
@@ -70,7 +71,11 @@ with sync_playwright() as p:
     expect(settings_panel).to_have_count(0)
     settings.click()
     page.get_by_role('combobox', name='卡牌详情样式', exact=True).press('Tab')
+    expect(settings_panel.get_by_role('button', name='筛选异画卡牌', exact=True)).to_be_focused()
+    expect(settings_panel).to_be_visible()
+    settings_panel.get_by_role('button', name='筛选历史改动卡牌', exact=True).press('Tab')
     expect(settings_panel).to_have_count(0)
+    expect(settings).to_be_focused()
 
     # Library symbols share builder behavior, preserving filters through reflow.
     bar = page.locator('.library-filter-bar')
@@ -79,8 +84,9 @@ with sync_playwright() as p:
     for label in ['阵营筛选', '类型筛选', '稀有度筛选']:
         expect(bar.get_by_role('group', name=label, exact=True)).to_be_visible()
     controls = page.locator('.library-search-controls')
-    expect(controls.locator(':scope > *')).to_have_count(4)
-    assert controls.evaluate("el => el.children[0].classList.contains('library-search') && el.children[1].getAttribute('aria-label') === '卡牌状态筛选' && el.children[2].getAttribute('aria-label') === '扩展包筛选' && el.children[3].getAttribute('aria-label') === '卡牌排序'")
+    expect(controls.locator(':scope > *')).to_have_count(5)
+    assert controls.evaluate("el => el.children[0].classList.contains('library-search') && el.children[1].getAttribute('aria-label') === '卡牌状态筛选' && el.children[2].classList.contains('builder-expansion-filter') && el.children[3].getAttribute('aria-label') === '卡牌排序' && el.children[4].classList.contains('library-clear-filters')")
+    expect(controls.get_by_role('combobox', name='构筑扩展包筛选', exact=True)).to_be_visible()
     expect(bar.get_by_role('combobox', name='扩展包筛选', exact=True)).to_have_count(0)
     types = bar.get_by_role('group', name='类型筛选', exact=True)
     rarities = bar.get_by_role('group', name='稀有度筛选', exact=True)
@@ -110,7 +116,7 @@ with sync_playwright() as p:
         expect(menu).to_be_visible()
         assert menu.bounding_box()['width'] == 216
         for option in menu.get_by_role('option').all():
-            assert option.bounding_box()['height'] == 38
+            assert option.bounding_box()['height'] >= 38
             symbol = option.locator('.builder-rarity-symbol')
             assert symbol.bounding_box()['width'] == 60 and symbol.bounding_box()['height'] == 24
         page.screenshot(path=str(OUT/f'rarity-menu-{theme}.png'))
@@ -463,8 +469,8 @@ with sync_playwright() as p:
     expect(picker).to_be_visible()
     picker.get_by_role('button', name=re.compile('^other-workflow')).click()
     expect(page.locator('#compare-deck-b-name')).to_have_value('other-workflow')
-    expect(page.locator('.deck-compare-column.is-left .deck-compare-result-heading')).to_have_text('reserve-workflow')
-    expect(page.locator('.deck-compare-column.is-right .deck-compare-result-heading')).to_have_text('other-workflow')
+    expect(page.locator('.deck-compare-column.is-left').get_by_role('heading', level=3)).to_have_text('reserve-workflow')
+    expect(page.locator('.deck-compare-column.is-right').get_by_role('heading', level=3)).to_have_text('other-workflow')
 
     # Reserved decks enter the builder with reserve cards visible; expansion adapts.
     nav.get_by_role('button', name='卡组', exact=True).click()

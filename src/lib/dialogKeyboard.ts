@@ -22,35 +22,17 @@ export function useDismissiblePanel<T extends HTMLElement = HTMLElement>(open: b
       latestClose.current();
     };
     document.addEventListener('pointerdown', pointerdown, true);
-    document.addEventListener('keydown', keydown, true);
+    document.addEventListener('keydown', keydown);
     return () => {
       document.removeEventListener('pointerdown', pointerdown, true);
-      document.removeEventListener('keydown', keydown, true);
+      document.removeEventListener('keydown', keydown);
     };
   }, [open]);
 
   return ref;
 }
 
-// Only the front dialog handles a key; keep multi-line input and IME composition intact.
-export function useDialogKeyboard(open: boolean, close: () => void) {
-  const ref = useRef<HTMLElement>(null);
-  const latestClose = useRef(close); latestClose.current = close;
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>('button, input, textarea')?.focus();
-    const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
-      event.preventDefault(); event.stopPropagation(); latestClose.current();
-    };
-    ref.current?.addEventListener('keydown', keydown);
-    const element = ref.current;
-    return () => { element?.removeEventListener('keydown', keydown); if (previous?.isConnected) previous.focus(); };
-  }, [open]);
-  return ref;
-}
-
+// Keep multi-line input and IME composition intact.
 export function handleDialogKeys(event: import('react').KeyboardEvent<HTMLElement>) {
   if (event.defaultPrevented || event.nativeEvent.isComposing) return;
   const panel = event.currentTarget;

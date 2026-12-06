@@ -41,6 +41,8 @@ npm run dev:desktop
 | 欢迎页与对比交互检查 | `python scripts/smoke-welcome.py` | 先执行 `npm run dev:renderer -- --port 5189`；需要 Python Playwright 和 Edge，检查启动偏好、三处对比入口、透明面板、构筑退出保护、现有卡组列表及自动分析、离开后状态保留、跨入口及并发判重、仅分析/导入保存、大图放大、统计表配色与绝对差距、评分名称与胶囊同色及最小窗口 |
 | 双卡组五边形检查 | `python scripts/smoke-compare-radar.py` | 先在 5189 启动渲染端；检查方案一换算、五轴顺序、四层实线、透明红蓝填充、明暗主题、最小窗口及单侧/不完整卡组 |
 | 卡牌与构筑交互检查 | `python scripts/smoke-card-workflows.py` | 先在 5189 启动渲染端；隔离浏览器数据，检查与/或/非、搜索框长度、数值及拼音建议、零结果筛选放宽、缓存按钮显隐、临时天气 ID、详情一键对比、含预备自动选择及扩展筛选展开/收缩 |
+| 键盘与输入法检查 | `python scripts/smoke-keyboard-controls.py` | 先在 5189 启动渲染端，隔离数据验证输入法防误提交、构筑快捷保存、选择器键盘操作与焦点、嵌套菜单关闭、导入换行和标签提交 |
+| 卡条与预览检查 | `python scripts/smoke-deck-strips.py` | 先在 5189 启动渲染端，隔离数据验证零行动费、指令费用、预备标记、空卡组总部，以及详情和构筑中的预览焦点、关闭顺序和最小窗口边界 |
 | 全卡池评分核验 | `npx tsx src/lib/deckAnalysis.test.ts --audit` | 在 `references/deck-analysis/card-ability-audit.json` 记录当前全卡池的能力提取、未识别文本与近似假设；算法变动后可加 `--update-reference` 显式重算样本区间 |
 | 生图快捷页交互检查 | `node scripts/smoke-deck-image-page.cjs` | 先在 5189 端口启动渲染端 |
 | 新闻搜索交互检查 | `python -X utf8 scripts/smoke-news-search.py` | 先在 5189 端口启动渲染端，使用本地新闻样例检查快捷键、逐篇加载、重试及高亮 |

@@ -35,6 +35,9 @@ function usePreviewDismissal(open: boolean, hide: () => void) {
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault(); event.stopPropagation();
+      }
       dismissedPreviewPointer = event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : previewPointer;
       blocked.current = true; close.current();
     };

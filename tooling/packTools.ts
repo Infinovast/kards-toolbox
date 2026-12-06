@@ -3,16 +3,15 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Kpak, hashPackKey, mimeForFile, normalizeAssetPath, packSalt, type PackWrite } from './kpak';
 import { insideFile, validateImageReference } from './staticAssets';
-import { STATIC_PACK_FILE, cardImageIdentity, type LooseCardManifest, type CardImageReference } from '../src/lib/cacheBundleFormat';
+import { STATIC_PACK_FILE, cardImageIdentity, type LooseCardManifest } from '../src/lib/cacheBundleFormat';
 import { cardImageMime } from '../src/lib/cardImageDownload';
 import { DEFAULT_CARD_IMAGE_VERSION } from '../src/lib/cardImageVersions';
-export { Kpak, hashPackKey, normalizeAssetPath, packSalt, mimeForFile } from './kpak';
-export { cardImageIdentity, cardPackCacheKey } from '../src/lib/cacheBundleFormat';
-export { staticAssetMiddleware } from './staticMiddleware';
+export { Kpak, hashPackKey, normalizeAssetPath, packSalt } from './kpak';
+export { cardImageIdentity } from '../src/lib/cacheBundleFormat';
 export { validateImageReference } from './staticAssets';
 export { validateCardRecords } from '../src/lib/cardData';
 
-export function cardImageResourceVersion(url: string): number | undefined {
+function cardImageResourceVersion(url: string): number | undefined {
   const match = new URL(url).pathname.match(/^\/images\/card\/v(\d+)\//);
   return match ? Number(match[1]) : undefined;
 }

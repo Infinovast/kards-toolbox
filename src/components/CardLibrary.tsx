@@ -36,7 +36,6 @@ import CardStatLabel from './CardStatLabel';
 import { type CardLanguage } from '../types/card';
 import {
   cardText,
-  cardTitle,
   cardDisplayTitle,
   factionLabel,
   typeLabel,

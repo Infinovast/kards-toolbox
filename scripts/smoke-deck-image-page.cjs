@@ -184,18 +184,26 @@ async function main() {
     await waitImages();
 
     // A slow earlier request must never overwrite a newer code or its cache.
-    await page.evaluate(({ codeA, codeB, imageA, imageB }) => {
+    await page.evaluate(async () => {
+      const { factionIcon } = await import('/src/lib/assetCatalog.ts');
+      const delayedIcon = new URL(factionIcon('Japan', 'white'), location.href).href;
+      const fetchImage = window.fetch.bind(window);
       window.__imageRequests = [];
-      window.kardsDesktop.renderDeckImage = async request => {
-        window.__imageRequests.push(request.code);
-        if (request.code === codeA) await new Promise(resolve => setTimeout(resolve, 1600));
-        return request.code === codeB ? imageB : imageA;
+      window.__restoreImageFetch = () => { window.fetch = fetchImage; };
+      window.fetch = async (input, options) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href).href;
+        if (url === delayedIcon && !window.__imageRequests.length) {
+          window.__imageRequests.push(url);
+          await new Promise(resolve => { window.__releaseOldRender = resolve; });
+        }
+        return fetchImage(input, options);
       };
-    }, { codeA, codeB, imageA, imageB });
+    });
     await input.fill(codeA);
     await expect.poll(() => page.evaluate(() => window.__imageRequests.length)).toBeGreaterThan(0);
     await input.fill(codeB); await waitImages();
     const latest = await full.getAttribute('src');
+    await page.evaluate(() => { window.__releaseOldRender(); window.__restoreImageFetch(); });
     await page.waitForTimeout(1900);
     assert.equal(await full.getAttribute('src'), latest);
     assert.equal(await read(codeB), latest);
@@ -220,7 +228,6 @@ async function main() {
     await expect(input).toHaveValue(codeB); await waitImages();
 
     // Both PNGs use the chosen artwork when the card is also the mini cover.
-    await page.evaluate(() => { delete window.kardsDesktop.renderDeckImage; });
     const altCode = '%%11|30;;;';
     await input.fill(altCode); await waitImages();
     const baseFull = await full.getAttribute('src');

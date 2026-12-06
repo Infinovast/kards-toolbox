@@ -31,7 +31,6 @@ declare global {
     cacheCardImage: (ref: import('../lib/cacheBundleFormat').CardImageReference) => Promise<import('../lib/cacheBundleFormat').CardImageMetadata>;
     fetchCardDataPage: (offset: number, source: import('../lib/cardData').CardDataSource) => Promise<import('../lib/cardData').CardDataPage>;
     fetchCardImage?: (url: string) => Promise<string>;
-    renderDeckImage?: (request: import('../lib/deckRenderTypes').DeckRenderRequest) => Promise<string>;
     saveDeckImage?: (data: string, filename: string) => Promise<KardsDesktopBackupSaveResult>;
     setTheme: (mode: 'dark' | 'light' | 'system') => Promise<boolean>;
     getAppInfo: () => Promise<KardsDesktopAppInfo>;

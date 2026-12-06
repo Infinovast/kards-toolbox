@@ -8,14 +8,9 @@ import {
   Info,
   Moon,
   Sun,
-  Shield, 
-  Sword, 
   Library, 
   X,
-  ChevronRight,
-  Flame,
   Zap,
-  Anchor,
   Upload,
   Image as ImageIcon,
   FolderPlus,
@@ -27,7 +22,6 @@ import {
   Newspaper
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import localforage from 'localforage';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from './lib/cropImage';
 import { createBackup, parseBackup, restoreBackup } from './lib/backup';
@@ -165,19 +159,6 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 // --- Icons & Labels ---
-const ID_TO_NATION: Record<number, Nation> = {
-  1: 'Germany',
-  2: 'Britain',
-  3: 'Japan',
-  4: 'Soviet',
-  5: 'USA',
-  6: 'France',
-  7: 'Italy',
-  8: 'Poland',
-  9: 'Finland',
-  10: 'Anzac'
-};
-
 const ERROR_LOCALE: Record<string, string> = {
   EMPTY_INPUT: '卡组代码不能为空',
   INVALID_TYPE: '无效的传入类型',
@@ -1124,7 +1105,7 @@ export default function App() {
     e.target.value = ''; // Reset input
   };
 
-  const handleCropComplete = React.useCallback((croppedArea: any, croppedAreaPixels: any) => {
+  const handleCropComplete = React.useCallback((_croppedArea: any, croppedAreaPixels: any) => {
     setCroppedAreaPixels(croppedAreaPixels);
   }, []);
 

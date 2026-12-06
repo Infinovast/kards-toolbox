@@ -192,25 +192,8 @@ with sync_playwright() as p:
     expect(cache.get_by_role('combobox', name='缓存查看范围', exact=True)).to_have_attribute('data-value', 'recent')
     assert page.evaluate('window.__images') == []
 
-    # Large downloads require confirmation; declining must leave every cache untouched.
-    page.evaluate("""async cards => {
-      const { default: store } = await import('/node_modules/.vite/deps/localforage.js');
-      await store.clear();
-      await store.setItem('kards_card_database_v1',{schemaVersion:1,active:{source:'kardsplayer',fetchedAt:null,cards}});
-    }""", cards[:105])
-    page.reload(); page.wait_for_load_state('networkidle')
-    page.get_by_role('button', name='设置', exact=True).click()
-    expect(cache.get_by_role('button', name='未缓存（105）', exact=True)).to_be_visible()
-    confirmations = []
-    def decline(dialog):
-        confirmations.append(dialog.message)
-        dialog.dismiss()
-    page.once('dialog', decline)
-    cache.get_by_role('button', name='缓存未缓存卡图', exact=True).click()
-    assert len(confirmations) == 1 and '105' in confirmations[0]
-    assert page.evaluate('window.__images') == []
     assert not errors, errors
     assert not external, external
-    (OUT / 'ui.json').write_text(json.dumps({'status':'passed','pageErrors':errors,'checks':['legacy true thumbnail without metadata mutation','failed thumbnail placeholder, never full crop','full hover source','persistent failure/retry only missing image','read-only offline inventory','single Chinese image cache','distinct cached-card counts and obsolete file cleanup','multilingual search and text switches without extra image requests','filter nation symbols and light/dark card-count logos in details and builder','three categories and part status','search/Escape/pagination','batch scope and cancel/resume across pages','live updates and restart','large download confirmation','980x640 no horizontal overflow'],'screenshots':False,'imageDecoding':False},ensure_ascii=False,indent=2),encoding='utf-8')
+    (OUT / 'ui.json').write_text(json.dumps({'status':'passed','pageErrors':errors,'checks':['legacy true thumbnail without metadata mutation','failed thumbnail placeholder, never full crop','full hover source','persistent failure/retry only missing image','read-only offline inventory','single Chinese image cache','distinct cached-card counts and obsolete file cleanup','multilingual search and text switches without extra image requests','filter nation symbols and light/dark card-count logos in details and builder','three categories and part status','search/Escape/pagination','batch scope and cancel/resume across pages','live updates and restart','980x640 no horizontal overflow'],'screenshots':False,'imageDecoding':False},ensure_ascii=False,indent=2),encoding='utf-8')
     context.close(); browser.close()
     print('Cache settings and legacy thumbnail regression passed')

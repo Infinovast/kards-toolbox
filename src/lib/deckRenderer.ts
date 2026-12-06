@@ -28,7 +28,6 @@ async function imageDataUrl(url: string): Promise<string> {
 export async function renderDeckImage(code: string, cards: KardsCardRecord[], title = '', background?: string | null, headquartersId?: string, limit = 40, cardBackId?: string, alternateArt?: ReadonlyMap<string, string>): Promise<string> {
   const deck = decodeDeckCode(code), index = findCardsByImportId(cards);
   title = title.trim() || defaultDeckName(deck.mainNation, deck.allyNation);
-  const nativeRender = window.kardsDesktop?.renderDeckImage;
   const entries = [...deck.counts].sort(([a], [b]) => (index.get(a)?.json.kredits ?? 99) - (index.get(b)?.json.kredits ?? 99));
   const headquarters = headquartersForDeck(headquartersId, deck.mainNation) || BUNKER_HEADQUARTERS;
   const costs = summarizeDeckCosts(deck.counts, index);
@@ -38,10 +37,9 @@ export async function renderDeckImage(code: string, cards: KardsCardRecord[], ti
     cards: await Promise.all(entries.map(async ([id, count]) => {
       const card = index.get(id);
       const selected = card && alternateArt?.get(card.cardId);
-      return { id, count, name: card ? cardTitle(card, 'zh-Hans') : `未知卡牌 ${id}`, rarity: card?.json.rarity || '', faction: card?.json.faction, cardId: card?.cardId, imageUrl: card?.imageUrl, image: selected || (!nativeRender && card ? await getCachedCardImage(card) : null) };
+      return { id, count, name: card ? cardTitle(card, 'zh-Hans') : `未知卡牌 ${id}`, rarity: card?.json.rarity || '', faction: card?.json.faction, cardId: card?.cardId, imageUrl: card?.imageUrl, image: selected || (card ? await getCachedCardImage(card) : null) };
     })),
   };
-  if (nativeRender) return nativeRender(request);
   return renderCanvasImage(request, alternateArt);
 }
 

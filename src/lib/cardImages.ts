@@ -129,7 +129,7 @@ export async function getCardImageFailureAttempts(card: KardsCardRecord) {
 }
 
 async function cacheImageSource(card: KardsCardRecord, kind: CardImageKind): Promise<string> {
-  const { key, legacyKey, url, resolutionError, ref } = await imageReference(card, kind);
+  const { key, url, resolutionError, ref } = await imageReference(card, kind);
   if (deleting) throw new Error('正在删除缓存，请稍后重试');
   const running = inflight.get(key);
   if (running) return running;

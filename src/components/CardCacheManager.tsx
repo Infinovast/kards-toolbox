@@ -11,7 +11,7 @@ import PageIndicator from './PageIndicator';
 import SearchClearButton from './SearchClearButton';
 import CardImageLoading from './CardImageLoading';
 import { CardArtwork } from './CardFace';
-import { CARD_IMAGE_VERSIONS, getCardImageVersion, setCardImageVersion, useCardImageVersion, type CardImageVersion } from '../lib/cardImageVersion';
+import { CARD_IMAGE_VERSIONS, setCardImageVersion, useCardImageVersion, type CardImageVersion } from '../lib/cardImageVersion';
 
 type CacheSnapshot = Awaited<ReturnType<typeof readCardImageCache>>;
 const labels = { cached: '已缓存', missing: '未缓存', failed: '缓存失败', running: '正在缓存' };

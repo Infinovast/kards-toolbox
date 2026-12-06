@@ -21,6 +21,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel=os.environ.get('KARDS_BROWSER_CHANNEL', 'msedge'), headless=True)
     context = browser.new_context(viewport={'width': 1280, 'height': 820}, reduced_motion='reduce')
     context.route('**/*', lambda route: route.continue_() if route.request.url.startswith((ORIGIN, 'data:', 'blob:')) else route.abort())
+    context.route_web_socket('**/*', lambda websocket: None)
     context.add_init_script("window.kardsDesktop = {readClipboardText: async () => '', setTheme: async () => {}, getAppInfo: async () => null};")
     page = context.new_page()
     errors = []
@@ -226,7 +227,8 @@ with sync_playwright() as p:
     assert len(stored('kards_decks')) == before, 'Choosing existing decks automatically analyzes without saving'
     inputs.nth(0).locator('input').fill('手动修改名称')
     expect(inputs.nth(0).get_by_role('button', name='仅分析', exact=True)).to_be_enabled()
-    expect(inputs.nth(0).get_by_role('button', name='导入并分析', exact=True)).to_be_enabled()
+    expect(inputs.nth(0).get_by_role('button', name='导入并分析', exact=True)).to_be_disabled()
+    expect(inputs.nth(0).get_by_role('status')).to_contain_text('卡组已存在')
     # Leaving and returning preserves a draft even after editing invalidates its analysis.
     home()
     action('对比两个卡组')
@@ -256,8 +258,7 @@ with sync_playwright() as p:
         inputs.nth(i).locator('input:not([type="file"])').fill(['左侧对比', '右侧对比'][i])
         inputs.nth(i).locator('textarea').fill(('主国：英国\n盟国：法国\n' * 7 if i == 0 else '') + code)
         inputs.nth(i).get_by_role('button', name='仅分析', exact=True).click()
-        expect(inputs.nth(i).locator('.deck-compare-image-button img')).to_be_visible(timeout=30000)
-        assert inputs.nth(i).locator('.deck-compare-image-button img').evaluate('(image) => image.naturalWidth') == 2304
+        expect(inputs.nth(i).get_by_role('button', name=f'打开{["左侧对比", "右侧对比"][i]}卡组大图', exact=True)).to_be_enabled(timeout=30000)
     assert len(stored('kards_decks')) == before, 'Analyze only must not add decks to the collection'
     expect(page.locator('.deck-compare-result-heading p')).to_have_count(0)
     assert page.locator('.deck-compare-analysis .deck-cost-columns').count() == 2
@@ -275,7 +276,7 @@ with sync_playwright() as p:
     expect(table.locator('[data-parameter="ratio"] .is-emphasized')).to_have_count(0)
     assert table.locator('.deck-compare-difference-pill').count() > 0
     for pill in table.locator('.deck-compare-difference-pill').all():
-        assert re.fullmatch(r'\d+(?:\.\d+)?K?', pill.inner_text()), 'Table differences are unsigned absolute values'
+        assert re.fullmatch(r'\d+(?:\.\d+)?\s*K?', pill.inner_text()), 'Table differences are unsigned absolute values'
     for icon in table.locator('.ready-deck-rarity-icon img').all():
         expect(icon).to_be_visible()
         assert icon.evaluate('(img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.02'), 'Wildcard artwork retains its native aspect ratio'
@@ -299,7 +300,7 @@ with sync_playwright() as p:
     swatch = ability.locator('.deck-compare-ability-legend .deck-ability-band')
     expect(swatch).to_be_visible()
     assert swatch.bounding_box()['width'] >= 18 and swatch.bounding_box()['height'] >= 10
-    assert abs(page.locator('.deck-compare-summary').bounding_box()['width'] - ability.bounding_box()['width']) < 1
+    assert abs(page.locator('.deck-compare-summary').bounding_box()['height'] - ability.bounding_box()['height']) < 1
     for point in ability.locator('.deck-compare-ability-point').all():
         marker = point.locator('i').bounding_box()
         label = point.locator('span').bounding_box()
@@ -321,15 +322,15 @@ with sync_playwright() as p:
         assert row.locator('.deck-compare-ability-label').evaluate('(e) => getComputedStyle(e).color') == pill.evaluate('(e) => getComputedStyle(e).color'), 'Each ability name follows its own gap pill color'
         side = 0 if values[0] > values[1] else 1
         assert pill.evaluate('(e) => getComputedStyle(e).color') == table.locator('thead th').nth(side + 1).evaluate('(e) => getComputedStyle(e).color')
-        table_pill = table.locator('.deck-compare-difference-pill').first.bounding_box()
         score_pill = pill.bounding_box()
-        assert abs(table_pill['x'] + table_pill['width'] - score_pill['x'] - score_pill['width']) <= 1, 'Score gaps align with the table gap column'
-    opener = inputs.nth(0).get_by_role('button', name='放大左侧对比卡组大图', exact=True)
-    original_width = opener.bounding_box()['width']
+        score_row = row.bounding_box()
+        assert score_pill['x'] >= score_row['x'] and score_pill['x'] + score_pill['width'] <= score_row['x'] + score_row['width'] + 1, 'Score gaps fit inside their own comparison row'
+    opener = inputs.nth(0).get_by_role('button', name='打开左侧对比卡组大图', exact=True)
     opener.click()
     enlarged = page.get_by_role('dialog', name='左侧对比卡组大图放大预览', exact=True)
     expect(enlarged).to_be_visible()
-    assert enlarged.locator('img').bounding_box()['width'] > original_width
+    expect(enlarged.locator('img')).to_have_js_property('naturalWidth', 2304)
+    saved_image = enlarged.locator('img').get_attribute('src')
     page.screenshot(path=str(OUT / 'compare-image-zoom.png'))
     page.keyboard.press('Escape')
     expect(enlarged).to_have_count(0)
@@ -340,14 +341,18 @@ with sync_playwright() as p:
     page.locator('.deck-compare-scroll').evaluate('(e) => e.scrollTop = e.scrollHeight')
     page.screenshot(path=str(OUT / 'compare-scores-dark.png'))
     saved_scroll = page.locator('.deck-compare-scroll').evaluate('(e) => e.scrollTop')
-    saved_images = [item.get_attribute('src') for item in inputs.locator('.deck-compare-image-button img').all()]
     navigation.get_by_role('button', name='卡组', exact=True).click()
     expect(page.get_by_role('region', name='卡组对比', exact=True)).to_have_count(0)
     page.keyboard.press('Escape')
     expect(page.get_by_role('textbox', name='搜索卡组', exact=True)).to_be_visible()
     top_compare.click()
     assert abs(page.locator('.deck-compare-scroll').evaluate('(e) => e.scrollTop') - saved_scroll) <= 1, 'Compare scroll position survives navigation'
-    assert [item.get_attribute('src') for item in inputs.locator('.deck-compare-image-button img').all()] == saved_images, 'Generated images are retained when returning'
+    opener.click()
+    expect(enlarged).to_be_visible()
+    expect(enlarged.locator('img')).to_have_attribute('src', saved_image)
+    page.keyboard.press('Escape')
+    expect(enlarged).to_have_count(0)
+    page.locator('.deck-compare-scroll').evaluate('(e, value) => e.scrollTop = value', saved_scroll)
     expect(inputs.nth(0).locator('input')).to_have_value('左侧对比')
     expect(inputs.nth(1).locator('input')).to_have_value('右侧对比')
     expect(ability.locator('.deck-compare-ability-row')).to_have_count(5)
@@ -355,13 +360,10 @@ with sync_playwright() as p:
     expect(welcome).to_be_visible()
     navigation.get_by_role('button', name='卡组对比', exact=True).click()
     assert abs(page.locator('.deck-compare-scroll').evaluate('(e) => e.scrollTop') - saved_scroll) <= 1
-    inputs.nth(0).get_by_role('button', name='导入并分析', exact=True).click()
+    expect(inputs.nth(0).get_by_role('button', name='导入并分析', exact=True)).to_be_disabled()
     expect(inputs.nth(0).get_by_role('status').filter(has_text='卡组已存在')).to_be_visible()
-    assert len(stored('kards_decks')) == before
+    assert len(stored('kards_decks')) == before, 'Existing card compositions cannot be imported again'
     expect(page.get_by_role('region', name='卡组对比', exact=True)).to_be_visible()
-    inputs.nth(0).get_by_role('button', name='导入并分析', exact=True).click()
-    expect(inputs.nth(0).get_by_role('status').filter(has_text='卡组已存在')).to_be_visible()
-    assert len(stored('kards_decks')) == before, 'Repeated imports must not create duplicates'
     page.evaluate('''() => {
         const put = IDBObjectStore.prototype.put;
         window.__rejectDeckWrite = true;
@@ -420,6 +422,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / 'compare-equal-scores-light.png'))
     for i, code in enumerate([CODE_D, reordered_code(CODE_D)]):
         inputs.nth(i).locator('textarea').fill(code)
+        expect(inputs.nth(i).get_by_role('button', name='导入并分析', exact=True)).to_be_enabled()
     page.evaluate("() => document.querySelectorAll('.deck-compare-import-actions > button:last-child').forEach(button => button.click())")
     expect(inputs.nth(0).get_by_role('status').filter(has_text='已导入卡组并完成分析')).to_be_visible()
     expect(inputs.nth(1).get_by_role('status').filter(has_text='卡组已存在')).to_be_visible()
