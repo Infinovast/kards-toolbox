@@ -16,7 +16,7 @@ import useCardPoolLayout from '../lib/useCardPoolLayout';
 import { CardText } from './CardText';
 import CardFilterSelects, { CardStatusSelect, expansionLabel, FilterIcon } from './CardFilterSelects';
 import { BuilderExpansionFilter } from './BuilderFilters';
-import { cardRelations, cardStatusLabel } from '../lib/cardDetails';
+import { cardRelations } from '../lib/cardDetails';
 import CardKeywordList from './CardKeywordList';
 import CardRarity from './CardRarity';
 import CardSubtypeInfo from './CardSubtypeInfo';
@@ -33,6 +33,8 @@ import { readCardImageCache, useCardImageCacheRevision } from '../lib/cardImages
 import { requestConfirmation } from '../lib/appDialogs';
 import KreditLabel from './KreditLabel';
 import CardStatLabel from './CardStatLabel';
+import { CardAttributeFilters, CardDetailFilterButton, CardDetailFilterContext, CardDetailStatus } from './CardDetailFilter';
+import { applyCardDetailFilter, type CardDetailFilter } from '../lib/cardDetailFilters';
 import { type CardLanguage } from '../types/card';
 import {
   cardText,
@@ -44,13 +46,14 @@ import {
 
 const CardHistory = lazy(() => import('./CardHistory'));
 
-export default function CardLibrary({ cards, detailMode, onDetailModeChange, autoFocusSearch = false }: {
+export default function CardLibrary({ cards, detailMode, onDetailModeChange, autoFocusSearch = false, filterRequest }: {
   cards: KardsCardRecord[];
   detailMode: 'modal' | 'sidebar';
   onDetailModeChange: (mode: 'modal' | 'sidebar') => void;
   autoFocusSearch?: boolean;
+  filterRequest?: CardDetailFilter;
 }) {
-  const [filters, setFilters] = useState<CardFilters>({ ...EMPTY_CARD_FILTERS });
+  const [filters, setFilters] = useState<CardFilters>(() => filterRequest ? applyCardDetailFilter(EMPTY_CARD_FILTERS, filterRequest) : { ...EMPTY_CARD_FILTERS });
   const expansions = useMemo(() => [...new Set(cards.map((card) => card.json.set).filter(Boolean))].sort(), [cards]);
   const [language, setLanguage] = useState<CardLanguage>('zh-Hans');
   const [sortKey, setSortKey] = useState<CardSortKey>('kredits');
@@ -67,6 +70,9 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
   const cacheRevision = useCardImageCacheRevision();
   const [cacheAvailability, setCacheAvailability] = useState<{ cards: KardsCardRecord[]; missing: boolean }>();
   const closeDetails = () => { setSelectedCard(null); setSelectedHeadquarters(null); };
+  useEffect(() => {
+    if (filterRequest) { selectFilter(applyCardDetailFilter(EMPTY_CARD_FILTERS, filterRequest)); closeDetails(); }
+  }, [filterRequest]);
   const detailRef = useDismissiblePanel(detailMode === 'sidebar' && (!!selectedCard || !!selectedHeadquarters), closeDetails);
   const cardsByCardId = useMemo(() => new Map(cards.map(card => [card.cardId, card])), [cards]);
   const relations = detailMode === 'sidebar' && selectedCard ? cardRelations(selectedCard, cards) : [];
@@ -81,8 +87,7 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
     return () => { active = false; };
   }, [filteredCards, cacheRevision]);
   const visibleHeadquartersStacks = useMemo(() => {
-    if (filters.alternateArtOnly || filters.historyCardIds || filters.query.trim() || filters.cardType.length || filters.subtypes.length || filters.keywords.length || filters.keywordCount || filters.cost.length || filters.rarity.length
-      || filters.expansion !== 'All' || filters.status.length) return [];
+    if (filters.query.trim() || hasCardFilterConditions({ ...filters, factions: [] })) return [];
     const factions = filters.factions.map(faction => faction.toLowerCase());
     return HEADQUARTERS_STACKS.filter(stack => !factions.length
       || factions.includes(stack.id === 'Common' ? 'neutral' : stack.nation.toLowerCase()));
@@ -146,7 +151,11 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
   }
   const resetFilters = () => { setFilters({ ...EMPTY_CARD_FILTERS }); setSortKey('kredits'); setSortDirection('asc'); setPage(1); setExpandedHeadquarters(null); };
   return (
-    <div onKeyDown={event => {
+    <CardDetailFilterContext.Provider value={{ onFilter: filter => {
+      closeDetails();
+      selectFilter(applyCardDetailFilter(filters, filter));
+      requestAnimationFrame(() => search.inputRef.current?.focus());
+    } }}><div onKeyDown={event => {
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat || event.key !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (selectedCard || selectedHeadquarters) { event.preventDefault(); closeDetails(); }
       else if (expandedStack) { event.preventDefault(); setHeadquartersClosing(true); }
@@ -158,7 +167,7 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
         <div className="library-toolbar flex flex-wrap items-center justify-between gap-2 text-xs text-kards-text-muted">
           <div className="library-search-controls">
             <CardSearchInput search={search} autoFocus={autoFocusSearch} />
-            <CardStatusSelect value={filters.status} onChange={status => selectFilter({ ...filters, status })} />
+            <CardStatusSelect value={filters.pool ? [...filters.status, filters.pool] : filters.status} onChange={status => selectFilter({ ...filters, status, pool: undefined })} />
             <BuilderExpansionFilter value={filters.expansion} onChange={expansion => selectFilter({ ...filters, expansion })} expansions={expansions} language={language} forceDropdown />
             <div role="group" aria-label="卡牌排序" className="library-sort-controls">
               <CustomSelect label="卡牌排序依据" value={sortKey} onChange={value => { setSortKey(value as CardSortKey); setPage(1); }} options={[...CARD_SORT_OPTIONS]} />
@@ -180,6 +189,7 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
           </div>
         </div>
 
+        <CardAttributeFilters filters={filters} onChange={selectFilter} />
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={pool.ref} style={pool.style} data-testid="library-grid" data-card-search-results data-capacity={pool.capacity} className="card-gallery card-gallery-library relative min-h-0 flex-1">
             {pageItems.map(item => {
@@ -224,17 +234,17 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
               <CardKeywordList card={selectedCard} language={language} className="mt-2 text-sm text-kards-text" />
               {cardText(selectedCard, language) && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-kards-text-muted"><CardText text={cardText(selectedCard, language)} /></p>}
               <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-kards-border pt-4 text-sm text-kards-text">
-                <dt>阵营</dt><dd><CardNationality faction={selectedCard.json.faction} exile={selectedCard.json.exile} type={selectedCard.json.type} size="sm" /></dd><dt>类型</dt><dd>{typeLabel(selectedCard.json.type)}</dd>
-                <CardSubtypeInfo cardId={selectedCard.cardId} language={language} />
-                <dt>部署费用</dt><dd><KreditLabel cost={selectedCard.json.kredits} compact /></dd>
+                <dt>阵营</dt><dd><CardNationality faction={selectedCard.json.faction} exile={selectedCard.json.exile} type={selectedCard.json.type} size="sm" filterable /></dd><dt>类型</dt><dd><CardDetailFilterButton filter={{ field: 'cardType', value: selectedCard.json.type || '' }} label={`按类别筛选：${typeLabel(selectedCard.json.type)}`}>{typeLabel(selectedCard.json.type)}</CardDetailFilterButton></dd>
+                <CardSubtypeInfo cardId={selectedCard.cardId} language={language} filterable />
+                <dt>部署费用</dt><dd><CardDetailFilterButton filter={selectedCard.json.kredits == null ? undefined : { field: 'cost', value: selectedCard.json.kredits }} label={`按部署费用筛选：${selectedCard.json.kredits}`}><KreditLabel cost={selectedCard.json.kredits} compact /></CardDetailFilterButton></dd>
                 {!['order', 'countermeasure'].includes(selectedCard.json.type || '') && <>
-                  <dt>行动费用</dt><dd><KreditLabel cost={selectedCard.json.operationCost} compact /></dd>
-                  <dt>攻击 / 防御</dt><dd className="flex items-center gap-1"><CardStatLabel kind="attack" value={selectedCard.json.attack} /> / <CardStatLabel kind="defense" value={selectedCard.json.defense} /></dd>
+                  <dt>行动费用</dt><dd><CardDetailFilterButton filter={selectedCard.json.operationCost == null ? undefined : { field: 'operationCost', value: selectedCard.json.operationCost }} label={`按行动费用筛选：${selectedCard.json.operationCost}`}><KreditLabel cost={selectedCard.json.operationCost} compact /></CardDetailFilterButton></dd>
+                  <dt>攻击 / 防御</dt><dd className="flex items-center gap-1"><CardDetailFilterButton filter={selectedCard.json.attack == null ? undefined : { field: 'attack', value: selectedCard.json.attack }} label={`按攻击筛选：${selectedCard.json.attack}`}><CardStatLabel kind="attack" value={selectedCard.json.attack} /></CardDetailFilterButton> / <CardDetailFilterButton filter={selectedCard.json.defense == null ? undefined : { field: 'defense', value: selectedCard.json.defense }} label={`按防御筛选：${selectedCard.json.defense}`}><CardStatLabel kind="defense" value={selectedCard.json.defense} /></CardDetailFilterButton></dd>
                 </>}
-                {!isGeneratedCard(selectedCard) && <><dt className="self-center">稀有度</dt><dd className="flex items-center"><CardRarity rarity={selectedCard.json.rarity} faction={selectedCard.json.faction} /></dd></>}
-                <dt>状态</dt><dd>{cardStatusLabel(selectedCard)}</dd>
-                {selectedCard.json.set && selectedCard.json.set !== 'OnlySpawnable' && <><dt>扩展包</dt><dd className="flex items-center gap-1"><span className="h-5 w-5 shrink-0"><FilterIcon src={SET_ICONS[selectedCard.json.set] || SET_ICONS.All} /></span>{expansionLabel(selectedCard.json.set, language)}</dd></>}
-                <dt>常备卡池</dt><dd>{selectedCard.json.permanent_pool ? '是' : '否'}</dd><dt>卡组码 ID</dt><dd>{selectedCard.importId || '无'}</dd>
+                {!isGeneratedCard(selectedCard) && <><dt className="self-center">稀有度</dt><dd className="flex items-center"><CardRarity rarity={selectedCard.json.rarity} faction={selectedCard.json.faction} filterable /></dd></>}
+                <dt>状态</dt><dd><CardDetailStatus card={selectedCard} /></dd>
+                {selectedCard.json.set && selectedCard.json.set !== 'OnlySpawnable' && <><dt>扩展包</dt><dd className="flex items-center gap-1"><span className="h-5 w-5 shrink-0"><FilterIcon src={SET_ICONS[selectedCard.json.set] || SET_ICONS.All} /></span><CardDetailFilterButton filter={{ field: 'expansion', value: selectedCard.json.set }} label={`按扩展包筛选：${expansionLabel(selectedCard.json.set, language)}`}>{expansionLabel(selectedCard.json.set, language)}</CardDetailFilterButton></dd></>}
+                <dt>常备卡池</dt><dd><CardDetailFilterButton filter={{ field: 'pool', value: selectedCard.json.permanent_pool ? 'permanent' : 'rotation' }} label={`按卡池筛选：${selectedCard.json.permanent_pool ? '常备卡池' : '轮换卡池'}`}>{selectedCard.json.permanent_pool ? '是' : '否'}</CardDetailFilterButton></dd><dt>卡组码 ID</dt><dd>{selectedCard.importId || '无'}</dd>
                 <dt>卡牌 ID</dt><dd className="break-all">{selectedCard.cardId}</dd>
               </dl>
               {relations.length > 0 && <section aria-label="关联卡牌" className="mt-4 border-t border-kards-border pt-4"><h3 className="text-sm font-bold text-kards-text">关联卡牌</h3><div className="mt-2 flex flex-wrap gap-2">
@@ -258,6 +268,6 @@ export default function CardLibrary({ cards, detailMode, onDetailModeChange, aut
           </div>
         </aside>)}
       {detailMode === 'modal' && (selectedCard || selectedHeadquarters) && <CardDetailModal card={selectedCard || undefined} headquarters={selectedHeadquarters || undefined} origin={detailOrigin} cards={cards} sequence={detailSequence} onNavigate={revealSource} language={language} onClose={closeDetails} />}
-    </div>
+    </div></CardDetailFilterContext.Provider>
   );
 }

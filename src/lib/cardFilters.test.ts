@@ -6,6 +6,7 @@ import { CARD_SUBTYPES, cardSubtypeLabels } from './cardSubtypes';
 import { CARD_KEYWORDS, CARD_TEXT_KEYWORDS, cardHasKeyword, cardKeywords } from './cardKeywords';
 import { CARD_SORT_OPTIONS, sortCards } from './cardSort';
 import { cardStatusLabel } from './cardDetails';
+import { applyCardDetailFilter } from './cardDetailFilters';
 import { DEFAULT_DECK_RULES, validateDeck } from './deckRules';
 import type { KardsCardRecord } from '../types/card';
 
@@ -54,6 +55,24 @@ assert.ok(matchesCardFilters(changed({ kredits: 1, operationCost: 9, attack: 0, 
 for (const type of ['infantry', 'artillery', 'tank', 'bomber', 'fighter']) assert.ok(matchesCardFilters({ ...numericUnit, json: { ...numericUnit.json, type } }, { ...EMPTY_CARD_FILTERS, query: 'x1404' }));
 for (const type of ['order', 'countermeasure', undefined]) assert.ok(!matchesCardFilters({ ...numericUnit, json: { ...numericUnit.json, type } }, { ...EMPTY_CARD_FILTERS, query: 'x1404' }), 'stat search only returns units');
 for (const value of [10, -1, 1.5, undefined]) assert.ok(!matchesCardFilters(changed({ kredits: value, operationCost: 4, attack: 0, defense: 4 }), { ...EMPTY_CARD_FILTERS, query: 'x1404' }), 'each queried field must be a single digit');
+for (const digits of ['104', '1404']) {
+  for (let mask = 0; mask < 2 ** digits.length; mask++) {
+    const pattern = [...digits].map((value, index) => mask & 2 ** index ? '*' : value).join('');
+    const filters = { ...EMPTY_CARD_FILTERS, query: `x${pattern}` };
+    assert.ok(matchesCardFilters(numericUnit, filters), `wildcards may replace any combination: ${filters.query}`);
+    const attributes = digits.length === 4 ? ['kredits', 'operationCost', 'attack', 'defense'] : ['kredits', 'attack', 'defense'];
+    attributes.forEach((attribute, index) => {
+      assert.equal(matchesCardFilters(changed({ ...numericUnit.json, [attribute]: 9 }), filters), !!(mask & 2 ** index), `${filters.query}: ${attribute} matches only when unspecified`);
+    });
+  }
+}
+assert.ok(matchesCardFilters(changed({ kredits: 12, operationCost: undefined, attack: 0, defense: 10 }), { ...EMPTY_CARD_FILTERS, query: ' X**0* ' }), 'unspecified stats may be missing or multiple digits');
+assert.ok(matchesCardFilters(changed({ defense: 10 }), { ...EMPTY_CARD_FILTERS, query: 'x***[10]' }), 'brackets keep a multi-digit stat in one position');
+assert.ok(matchesCardFilters(changed({ kredits: 12, attack: 10, defense: 4 }), { ...EMPTY_CARD_FILTERS, query: 'x[12][10]4' }), 'three-position searches also support multi-digit stats');
+assert.ok(!matchesCardFilters(changed({ defense: 12 }), { ...EMPTY_CARD_FILTERS, query: 'x***[10]' }), 'bracket values are exact');
+for (const query of ['x**', 'x*****', 'x1?04', 'x***[10', 'x**[-1]', 'x**[1.5]']) assert.ok(!matchesCardFilters(numericUnit, { ...EMPTY_CARD_FILTERS, query }), `invalid stat search: ${query}`);
+for (const type of ['order', 'countermeasure', undefined]) assert.ok(!matchesCardFilters({ ...numericUnit, json: { ...numericUnit.json, type } }, { ...EMPTY_CARD_FILTERS, query: 'x****' }), 'wildcards only match units');
+assert.ok(!matchesCardFilters(numericUnit, { ...EMPTY_CARD_FILTERS, query: 'x*4**', factions: ['Japan'] }), 'wildcard searches compose with filters');
 assert.ok(!matchesCardFilters(numericUnit, { ...EMPTY_CARD_FILTERS, query: 'x104', factions: ['Japan'] }), 'stat searches compose with existing filters');
 assert.ok(matchesCardFilters(changed({ kredits: 0, operationCost: 0, attack: 0, defense: 0 }), { ...EMPTY_CARD_FILTERS, query: 'x0000' }), 'zero stats are retained');
 const pinyinCard = changed({ title: { 'zh-Hans': '第 13 分工增援', 'zh-Hant': '隱蔽步兵' }, text: { 'zh-Hans': '部署：抽取一张牌' } });
@@ -99,6 +118,66 @@ assert.ok(!matchesCardFilters(base, { ...EMPTY_CARD_FILTERS, factions: ['Germany
 assert.ok(matchesCardFilters(changed({ faction: 'Neutral' }), { ...EMPTY_CARD_FILTERS, factions: ['Neutral', 'Japan'] }));
 assert.ok(matchesCardFilters(changed({ kredits: 7 }), { ...EMPTY_CARD_FILTERS, cost: ['7'] }));
 assert.ok(!matchesCardFilters(changed({ kredits: 6 }), { ...EMPTY_CARD_FILTERS, cost: ['0', '7'] }));
+
+for (const value of [0, 6, 7, 12]) {
+  const filters = applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, cost: ['1', '2'], query: '步兵', factions: ['Germany'] }, { field: 'cost', value });
+  assert.deepEqual(filters.cost, [String(Math.min(7, value))], 'deployment details select the existing cost bucket');
+  assert.equal(filters.query, '步兵');
+  assert.deepEqual(filters.factions, ['Germany']);
+  assert.ok(matchesCardFilters(changed({ kredits: value }), filters));
+}
+const sevenPlus = applyCardDetailFilter(EMPTY_CARD_FILTERS, { field: 'cost', value: 7 });
+assert.ok(matchesCardFilters(changed({ kredits: 8 }), sevenPlus), 'deployment shortcut keeps the cost bar 7+ semantics');
+for (const [field, query] of [['operationCost', 'x*0**'], ['attack', 'x**0*'], ['defense', 'x***0']] as const) {
+  const filters = applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, query: '步兵', factions: ['Germany'], cost: ['1'] }, { field, value: 0 });
+  assert.equal(filters.query, query, 'stat shortcuts use the visible search input');
+  assert.deepEqual(filters.factions, ['Germany']);
+  assert.deepEqual(filters.cost, ['1']);
+  assert.deepEqual(cardFilterRemovals(filters).map(removal => removal.field), ['cost', 'factions'], 'stat searches have no separate filter marker');
+  assert.ok(matchesCardFilters(changed({ kredits: 1, [field]: 0 }), filters));
+  assert.ok(!matchesCardFilters(changed({ kredits: 1, [field]: undefined }), filters));
+}
+let combinedStats = applyCardDetailFilter(EMPTY_CARD_FILTERS, { field: 'operationCost', value: 4 });
+combinedStats = applyCardDetailFilter(combinedStats, { field: 'defense', value: 12 });
+const zeroAttack = applyCardDetailFilter(combinedStats, { field: 'attack', value: 0 });
+assert.equal(zeroAttack.query, 'x*40[12]', 'stat shortcuts preserve other specified stats');
+assert.ok(matchesCardFilters(changed({ kredits: 10, operationCost: 4, attack: 0, defense: 12 }), zeroAttack), 'each numeric field matches independently of the deployment cost');
+assert.ok(!matchesCardFilters(changed({ operationCost: 4, attack: 1, defense: 12 }), zeroAttack));
+assert.ok(!matchesCardFilters(changed({ operationCost: 3, attack: 0, defense: 12 }), zeroAttack));
+assert.ok(!matchesCardFilters(changed({ operationCost: 4, attack: 0, defense: 11 }), zeroAttack));
+for (const type of ['order', 'countermeasure']) {
+  const nonUnit = changed({ type, kredits: 0, operationCost: 0, attack: 0, defense: 0 });
+  for (const field of ['operationCost', 'attack', 'defense'] as const) {
+    assert.ok(!matchesCardFilters(nonUnit, applyCardDetailFilter(EMPTY_CARD_FILTERS, { field, value: 0 })), `${type} metadata does not grant a unit-only ${field}`);
+  }
+  assert.ok(matchesCardFilters(nonUnit, applyCardDetailFilter(EMPTY_CARD_FILTERS, { field: 'cost', value: 0 })), `${type} retains its actual deployment cost`);
+}
+assert.equal(applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, query: 'x104' }, { field: 'operationCost', value: 2 }).query, 'x1204', 'three-position searches expand without shifting stats');
+assert.equal(applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, query: 'x1*4' }, { field: 'attack', value: 12 }).query, 'x1*[12]4', 'multi-digit detail shortcuts preserve three-position search values');
+assert.equal(applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, query: 'x1404' }, { field: 'attack', value: 2 }).query, 'x1424', 'a shortcut replaces the corresponding search position');
+
+const activePermanent = applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, status: ['active', 'rotation'], rarity: ['Standard'] }, { field: 'pool', value: 'permanent' });
+assert.deepEqual(activePermanent.status, ['active'], 'pool selection preserves service status and replaces legacy pool selections');
+assert.deepEqual(activePermanent.rarity, ['Standard']);
+assert.ok(matchesCardFilters(changed({ permanent_pool: true }), activePermanent));
+assert.ok(!matchesCardFilters(changed({ permanent_pool: true }, true), activePermanent), 'pool and service status combine with AND');
+assert.ok(!matchesCardFilters(changed({ permanent_pool: false }), activePermanent));
+for (const pool of ['permanent', 'rotation'] as const) {
+  const filters = { ...EMPTY_CARD_FILTERS, pool };
+  assert.ok(hasCardFilterConditions(filters));
+  assert.ok(!matchesCardFilters(changed({ permanent_pool: pool === 'permanent', set: 'OnlySpawnable' }), filters), 'both pool filters exclude generated cards');
+  const removals = cardFilterRemovals(filters);
+  assert.deepEqual(removals.map(removal => [removal.field, removal.value]), [['pool', pool]]);
+  assert.equal(removals[0].filters.pool, undefined);
+  assert.ok(!hasCardFilterConditions(removals[0].filters));
+}
+const reservedPermanent = applyCardDetailFilter(activePermanent, { field: 'status', value: 'reserved' });
+assert.equal(reservedPermanent.pool, 'permanent', 'service status changes preserve the independent pool filter');
+assert.ok(matchesCardFilters(changed({ permanent_pool: true }, true), reservedPermanent));
+assert.ok(!matchesCardFilters(changed({ permanent_pool: false }, true), reservedPermanent));
+assert.deepEqual(applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, cardType: ['tank', 'infantry'] }, { field: 'cardType', value: 'order' }).cardType, ['order'], 'detail selections replace their own multi-selection');
+assert.equal(applyCardDetailFilter({ ...EMPTY_CARD_FILTERS, expansion: 'Base' }, { field: 'expansion', value: 'Homefront' }).expansion, 'Homefront');
+
 assert.ok(matchesCardFilters(changed({}, true), { ...EMPTY_CARD_FILTERS, status: ['reserved'] }));
 assert.ok(!matchesCardFilters(changed({}, true), { ...EMPTY_CARD_FILTERS, status: ['active'] }));
 assert.ok(matchesCardFilters(changed({ set: 'OnlySpawnable' }), { ...EMPTY_CARD_FILTERS, status: ['generated'] }));

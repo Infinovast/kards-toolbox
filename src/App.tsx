@@ -49,6 +49,8 @@ import TableclothBackground from './components/TableclothBackground';
 import TableclothChoice from './components/TableclothChoice';
 import AssetSelectionMark from './components/AssetSelectionMark';
 import CardDetailModal from './components/CardDetailModal';
+import { CardDetailFilterContext } from './components/CardDetailFilter';
+import type { CardDetailFilter } from './lib/cardDetailFilters';
 import DeckImageAppearance from './components/DeckImageAppearance';
 import type { CardDetailOrigin } from './lib/cardDetailOrigin';
 import { revealDetailItem, type CardDetailItem } from './lib/cardDetailPaging';
@@ -261,6 +263,7 @@ export default function App() {
   const [showNewDeckModal, setShowNewDeckModal] = useState(false);
   const [newDeckInitialMode, setNewDeckInitialMode] = useState<'choices' | 'presets'>('choices');
   const [autoFocusCardSearch, setAutoFocusCardSearch] = useState(false);
+  const [cardLibraryFilterRequest, setCardLibraryFilterRequest] = useState<CardDetailFilter>();
   const [importCode, setImportCode] = useState('');
   const [importHeadquartersId, setImportHeadquartersId] = useState<string | undefined>();
   const [importCardBackId, setImportCardBackId] = useState<string | undefined>();
@@ -271,6 +274,7 @@ export default function App() {
   const lastClipboardPromptRef = useRef<string | null>(null);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [activeMenu, setActiveMenu] = useState<AppPage>('welcome');
+  useEffect(() => { if (activeMenu !== 'cards') setCardLibraryFilterRequest(undefined); }, [activeMenu]);
   const [newsArticleId, setNewsArticleId] = useState<string>();
   const [newsDataSaver, setNewsDataSaver] = useState(false);
   const [newsSearchTarget, setNewsSearchTarget] = useState<HTMLDivElement | null>(null);
@@ -1382,7 +1386,12 @@ export default function App() {
   </main>;
 
   return (
-    <div className="flex flex-col h-screen military-noise relative">
+    <CardDetailFilterContext.Provider value={{ onFilter: filter => {
+      setCardLibraryFilterRequest(filter);
+      setAutoFocusCardSearch(true);
+      setClipboardDeckCandidate(null);
+      setActiveMenu('cards');
+    } }}><div className="flex flex-col h-screen military-noise relative">
       <UserDataSaveStatus />
       {automaticBackupDialog}
       {/* --- Top Bar --- */}
@@ -1529,7 +1538,7 @@ export default function App() {
             {activeMenu === 'cards' && (
               cardDatabaseLoading ? <div className="py-20 text-kards-text-muted">正在读取本地卡牌目录…</div>
                 : cardDatabaseError ? <div className="max-w-xl rounded border border-red-500/40 bg-red-500/10 p-6 text-red-300">{cardDatabaseError}</div>
-                  : <div className="h-full w-full max-w-[1800px]"><CardLibrary cards={cardDatabase} autoFocusSearch={autoFocusCardSearch} detailMode={settings.cardDetailMode} onDetailModeChange={cardDetailMode => setSettings(current => ({ ...current, cardDetailMode }))} /></div>
+                  : <div className="h-full w-full max-w-[1800px]"><CardLibrary cards={cardDatabase} autoFocusSearch={autoFocusCardSearch} filterRequest={cardLibraryFilterRequest} detailMode={settings.cardDetailMode} onDetailModeChange={cardDetailMode => setSettings(current => ({ ...current, cardDetailMode }))} /></div>
             )}
             {activeMenu === 'builder' && cardDatabaseLoading && <p className="py-20 text-kards-text-muted">正在读取本地卡牌目录…</p>}
             {activeMenu === 'packs' && (cardDatabaseLoading ? <p className="py-20 text-kards-text-muted">正在读取本地卡牌目录…</p>
@@ -2761,7 +2770,7 @@ export default function App() {
       </AnimatePresence>
 
       <AppDialogHost />
-    </div>
+    </div></CardDetailFilterContext.Provider>
   );
 }
 

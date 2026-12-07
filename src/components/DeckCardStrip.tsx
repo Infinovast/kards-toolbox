@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ImageOff } from 'lucide-react';
 import { cacheCardImage } from '../lib/cardImages';
@@ -8,7 +8,7 @@ import ReservedBadge from './ReservedBadge';
 import { CardArtwork, RARITY_SLOTS } from './CardFace';
 import CardImageLoading from './CardImageLoading';
 import { useCardImageVersion } from '../lib/cardImageVersion';
-import { captureCardDetailOrigin, type CardDetailOrigin } from '../lib/cardDetailOrigin';
+import { captureCardDetailOrigin, deckCardPreviewPosition, type CardDetailOrigin } from '../lib/cardDetailOrigin';
 import { cardFactionIcon, FACTION_ASSETS } from '../lib/assetCatalog';
 
 let previewPointer: { x: number; y: number } | null = null;
@@ -19,7 +19,7 @@ const trackPreviewPointer = (event: PointerEvent) => {
   if (dismissedPreviewPointer && Math.hypot(event.clientX - dismissedPreviewPointer.x, event.clientY - dismissedPreviewPointer.y) >= 2) dismissedPreviewPointer = null;
 };
 
-function usePreviewDismissal(open: boolean, hide: () => void) {
+function usePreviewDismissal(open: boolean, hide: () => void, source: RefObject<HTMLDivElement | null>) {
   const blocked = useRef(false);
   const close = useRef(hide);
   close.current = hide;
@@ -35,6 +35,10 @@ function usePreviewDismissal(open: boolean, hide: () => void) {
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: Event) => {
+      // Keep the preview visible until releasing a click that opens its details.
+      if (event.type === 'pointerdown' && event instanceof MouseEvent && event.button === 0
+        && source.current?.getAttribute('role') === 'button' && event.target instanceof Element
+        && source.current.contains(event.target) && !event.target.closest('.deck-card-controls')) return;
       if (event instanceof KeyboardEvent && event.key === 'Escape' && !event.isComposing) {
         event.preventDefault(); event.stopPropagation();
       }
@@ -71,16 +75,13 @@ export function DeckHeadquartersStrip({ nation, headquartersId, onClick }: { nat
   const title = headquarters?.name || HEADQUARTERS[nation] || `${factionLabel(nation)}总部`;
   const root = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<CSSProperties | null>(null);
-  const previewBlocked = usePreviewDismissal(!!preview, () => setPreview(null));
+  const previewBlocked = usePreviewDismissal(!!preview, () => setPreview(null), root);
   const showPreview = () => {
     if (previewBlocked.blocked.current || dismissedPreviewPointer || !headquarters || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-    const bounds = root.current?.getBoundingClientRect();
-    if (!bounds) return;
-    const width = Math.min(250, (window.innerHeight - 32) * 618 / 867, bounds.left - 24);
-    if (width < 100) return;
-    const height = width * 867 / 618;
+    const position = deckCardPreviewPosition(root.current);
+    if (!position) return;
     window.dispatchEvent(new CustomEvent('kards-deck-card-preview', { detail: root.current }));
-    setPreview({ width, left: bounds.left - width - 12, top: Math.max(12, Math.min(window.innerHeight - height - 12, bounds.top + bounds.height / 2 - height / 2)) });
+    setPreview(position);
   };
   useEffect(() => {
     if (!preview) return;
@@ -122,16 +123,13 @@ export default function DeckCardStrip({ card, importId, count, enabled = true, c
   const imageVersion = useCardImageVersion();
   const root = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<CSSProperties | null>(null);
-  const previewBlocked = usePreviewDismissal(!!preview, () => setPreview(null));
+  const previewBlocked = usePreviewDismissal(!!preview, () => setPreview(null), root);
   const showPreview = () => {
     if (previewBlocked.blocked.current || dismissedPreviewPointer || !enabled || !card || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-    const bounds = root.current?.getBoundingClientRect();
-    if (!bounds) return;
-    const width = Math.min(250, (window.innerHeight - 32) * 618 / 867, bounds.left - 24);
-    if (width < 100) return;
-    const height = width * 867 / 618;
+    const position = deckCardPreviewPosition(root.current);
+    if (!position) return;
     window.dispatchEvent(new CustomEvent('kards-deck-card-preview', { detail: root.current }));
-    setPreview({ width, left: bounds.left - width - 12, top: Math.max(12, Math.min(window.innerHeight - height - 12, bounds.top + bounds.height / 2 - height / 2)) });
+    setPreview(position);
   };
   useEffect(() => {
     if (!preview) return;

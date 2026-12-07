@@ -27,6 +27,8 @@ import { EMPTY_CARD_FILTERS, isGeneratedCard, isInBuilderPool, type CardFilters 
 import { deckBuilderReducer, type DeckBuilderState } from '../lib/deckBuilderHistory';
 import { defaultDeckName } from '../lib/deckName';
 import useCardSearch from '../lib/useCardSearch';
+import { CardAttributeFilters, CardDetailFilterContext } from './CardDetailFilter';
+import { applyCardDetailFilter } from '../lib/cardDetailFilters';
 
 export interface BuilderDeck {
   id?: string;
@@ -278,7 +280,10 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
     } else afterLeave.current = undefined;
   };
 
-  return <div ref={rootRef} tabIndex={-1} aria-label="卡组构筑" aria-busy={saving} inert={saving} onKeyDown={event => {
+  return <CardDetailFilterContext.Provider value={{ builder: true, onFilter: filter => {
+    setFilters(current => applyCardDetailFilter(current, filter));
+    requestAnimationFrame(() => search.inputRef.current?.focus());
+  } }}><div ref={rootRef} tabIndex={-1} aria-label="卡组构筑" aria-busy={saving} inert={saving} onKeyDown={event => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || !active || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
     if (event.key === 'Escape' && (event.target as HTMLElement).tagName !== 'SELECT') { event.preventDefault(); event.stopPropagation(); requestExit(); }
     else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && draftLoaded) { event.preventDefault(); if (isDirty || !deckId) saveDeck(); else leaveBuilder(); }
@@ -300,6 +305,7 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
         <BuilderExpansionFilter value={filters.expansion} onChange={expansion => setFilter('expansion', expansion)} expansions={expansions} />
         <p className="library-result-count ml-auto">找到 <strong>{matchingCards.length.toLocaleString()}</strong> 张</p>
       </div>
+      <CardAttributeFilters filters={filters} onChange={setFilters} />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={pool.ref} style={pool.style} data-testid="builder-grid" data-card-search-results data-capacity={pool.capacity} onDragOver={event => { if (hasDragType(event, DECK_CARD_DRAG_TYPE)) { event.preventDefault(); setDragOverZone('pool'); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverZone(null); }} onDrop={handleDropToPool} className={`card-gallery card-gallery-builder relative min-h-0 flex-1 rounded ${dragOverZone === 'pool' ? 'ring-2 ring-kards-gold/70' : ''}`}>
           {matchingCards.slice(pool.start, pool.end).map((card) => <div key={card.importId} data-pool-card-id={card.importId} className="card-tile">
@@ -389,5 +395,5 @@ export default function DeckBuilder({ cards, initialDeck, onSave, onBack, active
         </div>
       </section>
     </div>, document.body)}
-  </div>;
+  </div></CardDetailFilterContext.Provider>;
 }

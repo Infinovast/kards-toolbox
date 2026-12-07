@@ -17,6 +17,7 @@ export interface CardFilters {
   rarity: string[];
   expansion: string;
   status: string[];
+  pool?: 'permanent' | 'rotation';
   alternateArtOnly?: boolean;
   historyCardIds?: ReadonlySet<string>;
 }
@@ -31,7 +32,12 @@ export function selectCardFilterKeywords(previous: string[], selected: string[])
   if (selected.some(keyword => abilityKeywordIds.has(keyword))) return selected.filter(keyword => keyword !== 'none');
   return selected;
 }
-export const CARD_SEARCH_HINT = '中文名忽略空格和符号；“.”匹配 1 个任意字符；x1404：部署/行动/攻击/防御，x104：部署/攻击/防御';
+export const CARD_SEARCH_HINT = '中文名忽略空格和符号；“.”匹配 1 个任意字符；x1404：部署/行动/攻击/防御，x104：部署/攻击/防御；属性中的“*”表示不限，两位及以上数值用方括号，如 x***[10]';
+
+export function parseCardStatsQuery(query: string): (number | undefined)[] | null {
+  const match = /^x((?:[\d*]|\[\d{2,}\]){3,4})$/i.exec(query.trim());
+  return match ? match[1].match(/[\d*]|\[\d{2,}\]/g)!.map(value => value === '*' ? undefined : Number(value.replace(/[\[\]]/g, ''))) : null;
+}
 
 let lastSearchTerm = '';
 let searchPattern: RegExp | null = null;
@@ -53,11 +59,11 @@ function matchesCardSearch(card: KardsCardRecord, query: string) {
     }
     return matchesCardPinyin(card, pinyinTerm);
   }
-  const statsQuery = /^x(\d{3,4})$/.exec(term);
+  const statsQuery = parseCardStatsQuery(term);
   if (statsQuery) {
     if (!['infantry', 'artillery', 'tank', 'bomber', 'fighter'].includes(card.json.type || '')) return false;
-    const stats = [card.json.kredits, ...(statsQuery[1].length === 4 ? [card.json.operationCost] : []), card.json.attack, card.json.defense];
-    return stats.every(value => Number.isInteger(value) && value >= 0 && value <= 9) && stats.join('') === statsQuery[1];
+    const stats = [card.json.kredits, ...(statsQuery.length === 4 ? [card.json.operationCost] : []), card.json.attack, card.json.defense];
+    return statsQuery.every((value, index) => value === undefined || stats[index] === value);
   }
   if (term !== lastSearchTerm) {
     lastSearchTerm = term;
@@ -77,10 +83,10 @@ function matchesCardSearch(card: KardsCardRecord, query: string) {
 
 export function hasCardFilterConditions(filters: CardFilters) {
   return !!(filters.factions.length || filters.cardType.length || filters.subtypes.length || filters.keywords.length || filters.keywordCount
-    || filters.cost.length || filters.rarity.length || filters.status.length || filters.expansion !== 'All' || filters.alternateArtOnly || filters.historyCardIds);
+    || filters.cost.length || filters.rarity.length || filters.status.length || filters.pool || filters.expansion !== 'All' || filters.alternateArtOnly || filters.historyCardIds);
 }
 
-const removableCardFilterFields = ['cost', 'factions', 'cardType', 'rarity', 'subtypes', 'keywords', 'keywordCount', 'status', 'expansion', 'alternateArtOnly', 'historyCardIds'] as const;
+const removableCardFilterFields = ['cost', 'factions', 'cardType', 'rarity', 'subtypes', 'keywords', 'keywordCount', 'status', 'pool', 'expansion', 'alternateArtOnly', 'historyCardIds'] as const;
 export type CardFilterField = typeof removableCardFilterFields[number];
 
 export function cardFilterRemovals(filters: CardFilters) {
@@ -143,6 +149,7 @@ export function matchesCardFilters(card: KardsCardRecord, filters: CardFilters) 
     && (!filters.rarity.length || filters.rarity.includes(card.json.rarity || ''))
     && (!filters.cost.length || filters.cost.some(cost => cost === '7' ? (card.json.kredits ?? 0) >= 7 : String(card.json.kredits ?? 0) === cost))
     && (filters.expansion === 'All' || card.json.set === filters.expansion)
+    && (!filters.pool || matchesStatus(card, filters.pool))
     && (!filters.status.length || filters.status.some(status => matchesStatus(card, status)));
 }
 

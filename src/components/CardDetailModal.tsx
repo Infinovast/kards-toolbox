@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Shield, X } from 'lucide-react';
 import { CardFace } from './CardFace';
 import { CardDetailArt } from './CardDetailArt';
 import { expansionLabel, FilterIcon } from './CardFilterSelects';
-import { cardRelations, cardStatusLabel } from '../lib/cardDetails';
+import { cardRelations } from '../lib/cardDetails';
 import { handleDialogKeys } from '../lib/dialogKeyboard';
 import { cardDisplayTitle, cardText, typeLabel, type CardLanguage, type KardsCardRecord } from '../types/card';
 import ReservedBadge from './ReservedBadge';
@@ -23,6 +23,7 @@ import type { CardDetailItem } from '../lib/cardDetailPaging';
 import useCardDetailPaging from '../lib/useCardDetailPaging';
 import KreditLabel from './KreditLabel';
 import CardStatLabel from './CardStatLabel';
+import { CardDetailFilterButton, CardDetailFilterContext, CardDetailStatus } from './CardDetailFilter';
 
 const CardHistory = lazy(() => import('./CardHistory'));
 
@@ -37,6 +38,7 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
   onClose: () => void;
   onSourceDoubleClick?: () => void;
 }) {
+  const filterAction = useContext(CardDetailFilterContext);
   const [card, setCard] = useState<KardsCardRecord | null>(initialCard || null);
   const [headquarters, setHeadquarters] = useState(initialHeadquarters);
   const overlay = useRef<HTMLDivElement>(null);
@@ -96,7 +98,7 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
     const x = origin.left + origin.width / 2 - target.left - target.width / 2;
     const y = origin.top + origin.height / 2 - target.top - target.height / 2;
     const animation = element.animate([
-      { transform: `translate(${x}px, ${y}px) scale(${origin.width / target.width}, ${origin.height / target.height})`, opacity: origin.kind === 'strip' ? 0 : 1 },
+      { transform: `translate(${x}px, ${y}px) scale(${origin.width / target.width}, ${origin.height / target.height})`, opacity: 1 },
       { transform: 'translate(0, 0) scale(1)', opacity: 1 },
     ], { duration: origin.kind === 'strip' ? 380 : 340, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'both' });
     entrance.current = animation;
@@ -168,7 +170,11 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
   const isUnit = !['order', 'countermeasure'].includes(type);
   const setName = card ? expansionLabel(card.json.set, language) : '';
   const faction = card?.json.faction || (headquarters?.nation === 'Blank' ? 'Neutral' : headquarters?.nation) || 'Neutral';
-  return createPortal(<div ref={overlay} className="card-detail-overlay" data-phase={isClosing ? 'closing' : paging ? 'paging' : arrived ? 'ready' : 'moving'} data-origin={origin?.kind}>
+  return createPortal(<CardDetailFilterContext.Provider value={filterAction && { ...filterAction, onFilter: filter => {
+    closing.current = true;
+    close.current();
+    filterAction.onFilter(filter);
+  } }}><div ref={overlay} className="card-detail-overlay" data-phase={isClosing ? 'closing' : paging ? 'paging' : arrived ? 'ready' : 'moving'} data-origin={origin?.kind}>
     <div ref={backdrop} className="card-detail-backdrop" onClick={requestClose} />
     <section ref={panel} role="dialog" aria-modal="true" aria-label={'卡牌详情：' + title}
       tabIndex={-1} onKeyDown={event => {
@@ -183,18 +189,18 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
       <div className="card-detail-layout" data-many-related-cards={relatedCards.length >= 3 || undefined}>
         <aside inert={!arrived || isClosing} className="card-detail-panel custom-scrollbar">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h2 className="flex shrink-0 items-center gap-3 text-lg font-bold"><span className="h-7 w-7">{card ? <FilterIcon src={TYPE_ICONS[type]} /> : <Shield className="h-7 w-7" />}</span>{card ? typeLabel(type) : '总部'}</h2>
-            <CardNationality faction={faction} exile={card?.json.exile} type={type} className="ml-auto" />
+            <h2 className="flex shrink-0 items-center gap-3 text-lg font-bold"><span className="h-7 w-7">{card ? <FilterIcon src={TYPE_ICONS[type]} /> : <Shield className="h-7 w-7" />}</span><CardDetailFilterButton filter={card ? { field: 'cardType', value: type } : undefined} label={`按类别筛选：${typeLabel(type)}`}>{card ? typeLabel(type) : '总部'}</CardDetailFilterButton></h2>
+            <CardNationality faction={faction} exile={card?.json.exile} type={type} className="ml-auto" filterable />
           </div>
           {keywords.length > 0 && <section className="card-detail-section">
             <h3 className="mb-3 font-bold">词条</h3>
             <CardKeywordList card={card!} language={language} className="text-sm leading-7 text-kards-text" />
           </section>}
           {card ? <dl className="card-detail-section grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm">
-            <CardSubtypeInfo cardId={card.cardId} language={language} />
-            {!isGeneratedCard(card) && <><dt className="self-center">稀有度</dt><dd className="flex items-center"><CardRarity rarity={card.json.rarity} faction={faction} previewEnabled={arrived && !isClosing} /></dd></>}
-            <dt>状态</dt><dd className="flex items-center gap-2">{card.reserved && <ReservedBadge />}{cardStatusLabel(card)}</dd>
-            <dt>卡池</dt><dd>{card.json.permanent_pool ? '常备卡池' : '轮换卡池'}</dd>
+            <CardSubtypeInfo cardId={card.cardId} language={language} filterable />
+            {!isGeneratedCard(card) && <><dt className="self-center">稀有度</dt><dd className="flex items-center"><CardRarity rarity={card.json.rarity} faction={faction} previewEnabled={arrived && !isClosing} filterable /></dd></>}
+            <dt>状态</dt><dd className="flex items-center gap-2">{card.reserved && <ReservedBadge />}<span><CardDetailStatus card={card} /></span></dd>
+            <dt>卡池</dt><dd><CardDetailFilterButton filter={{ field: 'pool', value: card.json.permanent_pool ? 'permanent' : 'rotation' }} label={`按卡池筛选：${card.json.permanent_pool ? '常备卡池' : '轮换卡池'}`}>{card.json.permanent_pool ? '常备卡池' : '轮换卡池'}</CardDetailFilterButton></dd>
           </dl> : <dl className="card-detail-section grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 text-sm"><dt>稀有度</dt><dd>{headquarters?.rarity || '普通'}</dd></dl>}
         </aside>
         <div ref={art} className="card-detail-art">{card ? <CardDetailArt key={card.cardId} card={card} disabled={!arrived || isClosing} initialSource={card === initialCard ? origin?.image : undefined} /> : <img src={headquarters!.image} alt={title} className="card-face" />}
@@ -205,12 +211,12 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
           {englishName && <p className="mt-1 text-xs text-kards-text-muted" lang="en">{englishName}</p>}
           {card && cardText(card, language) && <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-kards-text"><CardText text={cardText(card, language)} /></p>}
           {card && <dl className="card-detail-section grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm">
-            <dt>部署费用</dt><dd><KreditLabel cost={card.json.kredits} compact /></dd>
+            <dt>部署费用</dt><dd><CardDetailFilterButton filter={card.json.kredits == null ? undefined : { field: 'cost', value: card.json.kredits }} label={`按部署费用筛选：${card.json.kredits}`}><KreditLabel cost={card.json.kredits} compact /></CardDetailFilterButton></dd>
             {isUnit && <>
-              <dt>行动费用</dt><dd><KreditLabel cost={card.json.operationCost} compact /></dd>
-              <dt>攻击 / 防御</dt><dd className="flex items-center gap-1"><CardStatLabel kind="attack" value={card.json.attack} /> / <CardStatLabel kind="defense" value={card.json.defense} /></dd>
+              <dt>行动费用</dt><dd><CardDetailFilterButton filter={card.json.operationCost == null ? undefined : { field: 'operationCost', value: card.json.operationCost }} label={`按行动费用筛选：${card.json.operationCost}`}><KreditLabel cost={card.json.operationCost} compact /></CardDetailFilterButton></dd>
+              <dt>攻击 / 防御</dt><dd className="flex items-center gap-1"><CardDetailFilterButton filter={card.json.attack == null ? undefined : { field: 'attack', value: card.json.attack }} label={`按攻击筛选：${card.json.attack}`}><CardStatLabel kind="attack" value={card.json.attack} /></CardDetailFilterButton> / <CardDetailFilterButton filter={card.json.defense == null ? undefined : { field: 'defense', value: card.json.defense }} label={`按防御筛选：${card.json.defense}`}><CardStatLabel kind="defense" value={card.json.defense} /></CardDetailFilterButton></dd>
             </>}
-            {card.json.set && card.json.set !== 'OnlySpawnable' && <><dt>扩展包</dt><dd className="flex items-center gap-1"><span className="h-5 w-5 shrink-0"><FilterIcon src={SET_ICONS[card.json.set] || SET_ICONS.All} /></span>{setName}</dd></>}
+            {card.json.set && card.json.set !== 'OnlySpawnable' && <><dt>扩展包</dt><dd className="flex items-center gap-1"><span className="h-5 w-5 shrink-0"><FilterIcon src={SET_ICONS[card.json.set] || SET_ICONS.All} /></span><CardDetailFilterButton filter={{ field: 'expansion', value: card.json.set }} label={`按扩展包筛选：${setName}`}>{setName}</CardDetailFilterButton></dd></>}
             <dt>卡组码 ID</dt><dd>{card.importId || '无'}</dd>
             <dt>卡牌 ID</dt><dd className="break-all">{card.cardId}</dd>
           </dl>}
@@ -226,5 +232,5 @@ export default function CardDetailModal({ card: initialCard, headquarters: initi
         </div>
       </div>
     </section>
-  </div>, document.body);
+  </div></CardDetailFilterContext.Provider>, document.body);
 }

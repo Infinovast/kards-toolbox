@@ -79,6 +79,7 @@ export function expansionLabel(set: string | undefined, language: CardLanguage):
 const filterGroupLabels: Record<CardFilterField, string> = {
   cost: '费用', factions: '阵营', cardType: '类型', rarity: '稀有度', subtypes: '子类', keywords: '词条',
   keywordCount: '词条数量', status: '状态', expansion: '扩展包', alternateArtOnly: '仅异画', historyCardIds: '历史改动',
+  pool: '卡池',
 };
 
 export function cardFilterRemovalLabel(field: CardFilterField, value?: string) {
@@ -93,6 +94,7 @@ export function cardFilterRemovalLabel(field: CardFilterField, value?: string) {
     case 'keywordCount': return `${value} 个词条`;
     case 'status': return [...serviceStatuses, ...poolStatuses, generatedStatus, ...generatedStatuses].find(item => item.value === value)?.label || value;
     case 'expansion': return expansionLabel(value, 'zh-Hans');
+    case 'pool': return value === 'permanent' ? '常备卡池' : '轮换卡池';
     default: return filterGroupLabels[field];
   }
 }

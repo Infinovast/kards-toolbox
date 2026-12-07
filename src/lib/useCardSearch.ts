@@ -1,21 +1,21 @@
 import { useMemo, useRef } from 'react';
 import { cardTitle, type KardsCardRecord } from '../types/card';
-import { EMPTY_CARD_FILTERS, cardFilterRemovals, hasCardFilterConditions, matchesCardFilters, type CardFilters } from './cardFilters';
+import { EMPTY_CARD_FILTERS, cardFilterRemovals, hasCardFilterConditions, matchesCardFilters, parseCardStatsQuery, type CardFilters } from './cardFilters';
 import { cardPinyinTerm } from './cardPinyin';
 
 function suggestSearch(pool: readonly KardsCardRecord[], filters: CardFilters) {
   const query = filters.query.trim();
-  const numeric = /^\d{3,4}$/.test(query);
-  if (!numeric && (cardPinyinTerm(query).length < 2 || /^x\d{3,4}$/i.test(query))) return null;
+  const stats = parseCardStatsQuery(`x${query}`);
+  const numeric = !!stats;
+  if (!numeric && (cardPinyinTerm(query).length < 2 || parseCardStatsQuery(query))) return null;
   const nextFilters = { ...filters, query: `${numeric ? 'x' : 'py:'}${query}` };
   const matches = pool.filter(card => matchesCardFilters(card, nextFilters));
   if (!matches.length) return null;
   const suggestion = { filters: nextFilters, count: matches.length };
   if (!numeric) return { ...suggestion, label: '拼音搜索', description: matches[0].json.title?.['zh-Hans'] || cardTitle(matches[0], 'zh-Hant') };
-  const deployment = query[0];
-  const operation = query.length === 4 ? `${query[1]}油` : '';
-  const [attack, defense] = query.slice(-2);
-  return { ...suggestion, label: '属性数值搜索', description: `${deployment}费${operation} ${attack}攻${defense}防` };
+  const labels = stats.length === 4 ? ['费', '油', '攻', '防'] : ['费', '攻', '防'];
+  const description = stats.flatMap((value, index) => value === undefined ? [] : [`${value}${labels[index]}`]).join(' ') || '全部单位';
+  return { ...suggestion, label: '属性数值搜索', description };
 }
 
 function searchAlternatives(pool: readonly KardsCardRecord[], filters: CardFilters, defaults: CardFilters, count: number) {
