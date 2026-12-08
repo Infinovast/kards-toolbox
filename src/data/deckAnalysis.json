@@ -51,20 +51,20 @@
       {
         "id": "pressure",
         "name": "进攻能力",
-        "low": 59.475,
+        "low": 60.075,
         "high": 68.375
       },
       {
         "id": "interaction",
         "name": "解场控制",
         "low": 48.125,
-        "high": 64.075
+        "high": 64.05
       },
       {
         "id": "supply",
         "name": "手牌续航",
         "low": 35.725,
-        "high": 57
+        "high": 56.15
       },
       {
         "id": "defense",

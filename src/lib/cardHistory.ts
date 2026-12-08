@@ -9,8 +9,8 @@ type Change =
   | { type: 'add_effect' | 'remove_effect'; text: string };
 
 interface CardChange {
-  cardIds: string[];
-  sourceLine: number;
+  cardIds?: string[];
+  sourceLine?: number;
   status?: 'discarded' | 'unannounced';
   changes: Change[];
   note?: string;
@@ -19,8 +19,8 @@ interface CardChange {
 }
 
 interface VersionNote {
-  cardIds: string[];
-  sourceLine: number;
+  cardIds?: string[];
+  sourceLine?: number;
   text: string;
 }
 
@@ -33,10 +33,10 @@ const byCard = new Map<string, CardHistoryVersion[]>();
 
 for (const version of [...dataset.versions].reverse()) {
   const events: CardHistoryVersion['events'] = [...version.cards as CardChange[], ...version.notes];
-  events.sort((a, b) => a.sourceLine - b.sourceLine);
+  events.sort((a, b) => (a.sourceLine ?? Number.MAX_SAFE_INTEGER) - (b.sourceLine ?? Number.MAX_SAFE_INTEGER));
   const byVersion = new Map<string, CardHistoryVersion>();
   for (const event of events) {
-    for (const cardId of event.cardIds) {
+    for (const cardId of event.cardIds ?? []) {
       let entry = byVersion.get(cardId);
       if (!entry) {
         entry = { version: version.version, events: [] };

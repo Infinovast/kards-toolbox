@@ -9,12 +9,20 @@ import { cardStatusLabel } from './cardDetails';
 import { applyCardDetailFilter } from './cardDetailFilters';
 import { DEFAULT_DECK_RULES, validateDeck } from './deckRules';
 import type { KardsCardRecord } from '../types/card';
+import { expansionLabel, expansionOptions } from '../components/CardFilterSelects';
 
 const base: KardsCardRecord = { id: 1, cardId: 'card-a', importId: 'aa', reserved: false, json: {
   title: { 'zh-Hans': '测试步兵', 'en-EN': 'Test Infantry' }, description: { 'en-EN': 'Fallback rules' },
   faction: 'Germany', type: 'infantry', rarity: 'Standard', set: 'Base', kredits: 8,
 } };
 const changed = (json: Partial<KardsCardRecord['json']>, reserved = false) => ({ ...base, reserved, json: { ...base.json, ...json } });
+assert.equal(expansionLabel('CallToArms', 'zh-Hans'), '战火号召');
+assert.equal(expansionLabel('CallToArms', 'en-EN'), 'Call to Arms');
+assert.deepEqual(expansionOptions(['CallToArms', 'Base'], 'zh-Hans').map(option => [option.value, option.label]), [
+  ['All', '全部扩展'], ['Base', '基础'], ['CallToArms', '战火号召'],
+]);
+assert.ok(matchesCardFilters(changed({ set: 'CallToArms' }), { ...EMPTY_CARD_FILTERS, expansion: 'CallToArms' }));
+assert.ok(!matchesCardFilters(base, { ...EMPTY_CARD_FILTERS, expansion: 'CallToArms' }));
 for (const query of ['测试', 'INFANTRY', 'fallback', 'card-a', 'aa', '  步兵  ']) {
   assert.ok(matchesCardFilters(base, { ...EMPTY_CARD_FILTERS, query }), query);
 }
@@ -210,6 +218,7 @@ const exileNations: Record<string, string> = {
   devils_brigade: 'Britain', hurricane_pl: 'Britain', m_s_406: 'Poland', orp_byskawica: 'Britain',
   '2nd_infantry_regiment': 'Soviet', il2m_pl: 'Soviet', m4_sherman_pl: 'USA', t34_76_pl: 'Soviet',
   yak_9_pl: 'Soviet', m4_firefly_pl: 'USA', '1st_grenadier_regiment': 'France', spitfire_mk_v_pl: 'Britain',
+  '7th_infantry_regiment': 'Soviet',
 };
 assert.equal(cards.filter(card => card.json.exile).length, Object.keys(exileNations).length);
 for (const [cardId, nation] of Object.entries(exileNations)) {
@@ -241,7 +250,7 @@ assert.deepEqual(mergedCatalog.filter(card => matchesCardFilters(card, { ...EMPT
   ['confusion', '39th_rifle_regiment', 'partisans', 'minority_recruits'].sort(), 'Control returns exactly the four cards whose descriptions contain 控制 1 个');
 assert.equal(mergedCatalog.filter(card => matchesCardFilters(card, { ...EMPTY_CARD_FILTERS, status: ['permanent'] })).length, 410);
 const generatedCatalog = mergedCatalog.filter(isGeneratedCard);
-assert.equal(generatedCatalog.length, 147);
+assert.equal(generatedCatalog.length, 151);
 for (const card of mergedCatalog.filter(card => card.json.attributes?.some(attribute => attribute.startsWith('VeteranOf:')))) {
   assert.ok(matchesCardFilters(card, { ...EMPTY_CARD_FILTERS, expansion: card.json.set!, status: ['veteran'] }), 'veterans match their inherited expansion and generated category');
   assert.equal(matchesCardFilters(card, { ...EMPTY_CARD_FILTERS, status: ['reserved'] }), !!card.reserved, 'reserved veterans appear in the reserve filter');
@@ -250,7 +259,7 @@ for (const card of mergedCatalog.filter(card => card.json.attributes?.some(attri
   assert.ok(!isInBuilderPool(card, card.json.faction!, card.json.faction!), 'normalizing the set must not make veteran forms constructible');
   assert.ok(validateDeck(new Map([[card.importId, 1]]), new Map([[card.importId, card]]), 'Germany', 'Britain', DEFAULT_DECK_RULES.standard).some(warning => warning.includes('是衍生卡')), 'standard validation still rejects normalized veteran forms');
 }
-for (const [status, expected] of [['veteran', 44], ['weather', 30], ['research', 30], ['punishment', 12], ['other', 31]] as const) {
+for (const [status, expected] of [['veteran', 44], ['weather', 30], ['research', 30], ['punishment', 12], ['other', 35]] as const) {
   assert.equal(generatedCatalog.filter(card => matchesCardFilters(card, { ...EMPTY_CARD_FILTERS, status: [status] })).length, expected, `${status} status grouping`);
 }
 const kamikaze = cards.find(card => card.cardId === 'kamikaze')!;

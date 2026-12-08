@@ -1,7 +1,7 @@
 {
   "name": "kards-toolbox",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.6.0",
   "license": "MIT",
   "description": "KARDS Toolbox — local-first card library and deck manager for Windows.",
   "type": "module",
@@ -27,7 +27,7 @@
     "lint": "tsc --noEmit",
     "test:deck-import": "tsx src/lib/deckImport.test.ts",
     "test:deck-image-header": "tsx src/lib/deckRenderHeader.test.ts",
-    "test": "npm run test:deck-import && tsx src/lib/deckCode.test.ts && tsx src/lib/deckCostCurve.test.ts && tsx src/lib/deckAnalysis.test.ts && tsx src/lib/deckImageImport.test.ts && npm run test:deck-image-header && tsx src/lib/appDialogs.test.ts && tsx src/lib/backup.test.ts && tsx src/lib/userDataStorage.test.ts && tsx tooling/cacheBundle.test.ts && tsx src/lib/cardData.test.ts && tsx src/lib/cardAssets.test.ts && tsx src/lib/cardFilters.test.ts && tsx src/lib/cardKeywords.test.tsx && tsx src/lib/pagination.test.ts && tsx src/lib/cardPoolLayout.test.ts && tsx src/lib/cardImages.test.ts && tsx src/lib/cardPacks.test.ts && tsx src/lib/packHistory.test.ts",
+    "test": "npm run test:deck-import && tsx src/lib/deckCode.test.ts && tsx src/lib/deckCostCurve.test.ts && tsx src/lib/deckAnalysis.test.ts && tsx src/lib/deckImageImport.test.ts && npm run test:deck-image-header && tsx src/lib/appDialogs.test.ts && tsx src/lib/backup.test.ts && tsx src/lib/userDataStorage.test.ts && tsx tooling/cacheBundle.test.ts && tsx src/lib/cardData.test.ts && tsx src/lib/cardAssets.test.ts && tsx src/lib/cardHistory.test.ts && tsx src/lib/cardFilters.test.ts && tsx src/lib/cardKeywords.test.tsx && tsx src/lib/pagination.test.ts && tsx src/lib/cardPoolLayout.test.ts && tsx src/lib/cardImages.test.ts && tsx src/lib/cardPacks.test.ts && tsx src/lib/packHistory.test.ts",
     "test:desktop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-wails.ps1",
     "app": "start \"\" \"release/kards_toolbox.exe\""
   },

@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 import os
+import re
 from select_helpers import select_value
 from playwright.sync_api import expect, sync_playwright
 
@@ -16,14 +17,18 @@ KEY = "kards_card_database_v1"
 records = json.loads((ROOT / "public/data/cards.json").read_text(encoding="utf-8"))["cards"]
 weather_ids = {card["cardId"] for card in json.loads((ROOT / "src/data/weatherCards.json").read_text(encoding="utf-8"))}
 baseline = copy.deepcopy(records[:6])
+for card in baseline:
+    for field in ["imageUrl", "thumbUrl"]:
+        card[field] = re.sub(r"/card/v\d+/", "/card/v53/", card[field])
 remote = copy.deepcopy(baseline)
 remote[0]["json"]["kredits"] += 1
 remote[0]["json"]["title"]["zh-Hans"] += "（更新测试）"
 remote[0]["json"]["text"]["en-EN"] = "Changed English rules for the sync fixture."
 remote[0]["reserved"] = True
 remote[-1] = copy.deepcopy(records[6])
-remote[1]["imageUrl"] = remote[1]["imageUrl"].replace("/v53/", "/v54/")
-remote[1]["thumbUrl"] = remote[1]["thumbUrl"].replace("/v53/", "/v54/")
+remote[1]["imageUrl"] = remote[1]["imageUrl"].replace("/v53/", "/v55/")
+remote[1]["thumbUrl"] = remote[1]["thumbUrl"].replace("/v53/", "/v55/")
+remote[1]["json"]["real_name"] = "card_unit_ignored_transport_name"
 
 
 def store(page, expression, value=None):

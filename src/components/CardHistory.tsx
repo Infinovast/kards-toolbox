@@ -107,10 +107,10 @@ export default function CardHistory({ cardId }: { cardId: string }) {
       历史改动
     </summary>
     <ol className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 divide-y divide-kards-border">
-      {versions.map(({ version, events }) => <li key={events[0].sourceLine} className="col-span-full grid grid-cols-subgrid gap-y-2 py-3 first:pt-0">
+      {versions.map(({ version, events }, versionIndex) => <li key={`${version}-${events[0]?.sourceLine ?? versionIndex}`} className="col-span-full grid grid-cols-subgrid gap-y-2 py-3 first:pt-0">
         <h3 className="col-span-full text-sm font-bold">{version.replace(/（不分先后）$/, '')}</h3>
         <ul className="col-span-full grid grid-cols-subgrid gap-y-3 text-sm leading-relaxed">
-          {events.map(event => <li key={event.sourceLine} className={historyRows}><HistoryEvent event={event} /></li>)}
+          {events.map((event, eventIndex) => <li key={event.sourceLine ?? eventIndex} className={historyRows}><HistoryEvent event={event} /></li>)}
         </ul>
       </li>)}
     </ol>

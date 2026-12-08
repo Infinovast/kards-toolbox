@@ -14,6 +14,11 @@ OUT.mkdir(parents=True, exist_ok=True)
 KEY = 'kards_card_database_v1'
 cards = json.loads((ROOT / 'public/data/cards.json').read_text(encoding='utf-8'))['cards']
 pair = [next(c for c in cards if c['cardId'] == name) for name in ['50_infantry_regiment', '50_infantry_regiment_vet']]
+for card in pair:
+    # This fixture is compared against normalized runtime snapshots.
+    card['json'].pop('real_name', None)
+    for field in ['imageUrl', 'thumbUrl']:
+        card[field] = re.sub(r'/card/v\d+/', '/card/v55/', card[field])
 legacy = copy.deepcopy(pair)
 for c in legacy:
     del c['imageUrl'], c['thumbUrl']
@@ -101,20 +106,20 @@ with sync_playwright() as p:
     expect(detail).to_have_count(0)
     select_value(page, '卡牌文字语言', 'en-EN')
     expect(page.get_by_role('button', name='查看50. INFANTRY REGIMENT (Veteran)', exact=True)).to_be_visible()
-    page.wait_for_function("window.__images.some(u => u.includes('/v53/zh-Hans/50_infantry_regiment_vet.avif'))")
+    page.wait_for_function("window.__images.some(u => u.includes('/v55/zh-Hans/50_infantry_regiment_vet.avif'))")
     urls = page.evaluate('window.__images')
     assert pair[0]['imageUrl'] in urls and pair[1]['imageUrl'] in urls
     assert pair[0]['thumbUrl'] in urls and pair[1]['thumbUrl'] in urls
 
-    # An image-only remote change must be visible and invalidate just that URL.
-    remote[0][0]['imageUrl'] = pair[0]['imageUrl'].replace('/v53/', '/v55/')
+    # A changed filename is visible; the resource version alone is ignored.
+    remote[0][0]['imageUrl'] = pair[0]['imageUrl'].replace('.avif', '.updated.avif')
     page.get_by_role('button', name='设置', exact=True).click()
     page.get_by_role('button', name='获取最新卡牌数据', exact=True).click()
     expect(page.get_by_text('当前 2 张 → 待更新 2 张 · 新增 0 / 修改 1 / 移除 0', exact=True)).to_be_visible()
     page.get_by_role('button', name='应用更新', exact=True).click()
     expect(page.get_by_text('更新已应用，卡牌库和构筑已使用新数据。当前卡图按新地址加载，已有缓存保留。', exact=True)).to_be_visible()
     page.get_by_role('button', name='卡牌', exact=True).click()
-    page.wait_for_function("window.__images.some(u => u.includes('/v55/zh-Hans/50_infantry_regiment.avif'))")
+    page.wait_for_function("window.__images.some(u => u.includes('/v55/zh-Hans/50_infantry_regiment.updated.avif'))")
     count = len(page.evaluate('window.__images'))
     page.get_by_role('button', name='设置', exact=True).click()
     page.once('dialog', lambda dialog: dialog.accept())

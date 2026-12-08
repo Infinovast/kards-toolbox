@@ -64,6 +64,18 @@ for (const [zh, en, role] of [
 ] as const) {
   assert.ok(has(zh, role), zh); assert.ok(has(en, role, false, true), en);
 }
+for (const [oldText, currentText, role, english] of [
+  ['将2个日本陆军加入支援阵线。', '召集2个日本陆军。', 'board', false],
+  ['Add two Japanese ground units to your support line.', 'Muster two Japanese ground units.', 'board', true],
+  ['将1个日本陆军加入前线。', '将1个日本陆军召集至前线。', 'board', false],
+  ['移至前线时，抽1张牌。', '进军时，抽1张牌。', 'supply', false],
+  ['When this unit moves into the frontline, draw a card.', 'When this unit advances, draw a card.', 'supply', true],
+] as const) {
+  assert.ok(has(currentText, role, true, english), currentText);
+  const language = english ? 'en-EN' : 'zh-Hans';
+  assert.deepEqual(score({ text: { [language]: currentText } }).axes.map(axis => axis.score),
+    score({ text: { [language]: oldText } }).axes.map(axis => axis.score), 'v55 terminology preserves the existing ability scores');
+}
 for (const text of ['对友方总部造成3点伤害。', '消灭所有友方单位。', '使1个敌方单位获得+2+2。',
   '敌方额外抽1张牌时，对其总部造成1点伤害。', '授予其他牌：“抽3张牌。”',
   '抽取：使所有友方单位具有+1攻击力。', '若其具有闪击，将其消灭。',

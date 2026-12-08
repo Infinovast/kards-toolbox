@@ -23205,12 +23205,191 @@
     },
     {
       "version": "2026年12月",
-      "cardArtwork": "",
+      "cardArtwork": "v55",
       "releaseDate": "2026-12-08",
       "event": "战火号召扩展包上线",
       "category": "常规平衡",
       "notes": [],
-      "cards": []
+      "cards": [
+        {
+          "card": "女王直属卡梅伦高地人团",
+          "cardIds": ["queens_own"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "kredits",
+              "from": 7,
+              "to": 8
+            }
+          ]
+        },
+        {
+          "card": "海军步兵第 3 旅",
+          "cardIds": ["3rd_morskoi_pekhoty"],
+          "changes": [
+            {
+              "type": "modify_effect",
+              "old": "将 1 个“轻步兵”加入支援阵线，将 1 张“爆破”加入手中。",
+              "new": "将 1 张“轻步兵”和 1 张“爆破”加入手中。"
+            }
+          ]
+        },
+        {
+          "card": "击退进攻",
+          "cardIds": ["repel_the_attack"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "kredits",
+              "from": 4,
+              "to": 5
+            }
+          ]
+        },
+        {
+          "card": "形成战线",
+          "cardIds": ["form_battle_line"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "kredits",
+              "from": 4,
+              "to": 3
+            },
+            {
+              "type": "modify_effect",
+              "old": "抉择：将 3 个“轻步兵”加入支援阵线，使其获得闪击 或 +1+1。",
+              "new": "召集 3 个“轻步兵”，使其获得闪击 或 +1+1。"
+            }
+          ]
+        },
+        {
+          "card": "逆光攻击",
+          "cardIds": ["out_of_the_sun"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "kredits",
+              "from": 2,
+              "to": 1
+            },
+            {
+              "type": "modify_effect",
+              "old": "使所有友方空军获得 -1 行动花费。若本回合使用过晴天牌，使其获得 +2 攻击力。",
+              "new": "使所有友方空军获得 -1 行动花费。若本回合使用过晴天牌，使其获得 +1 攻击力。"
+            }
+          ]
+        },
+        {
+          "card": "喀里多尼亚归附",
+          "cardIds": ["rally_caledonia"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "kredits",
+              "from": 2,
+              "to": 1
+            },
+            {
+              "type": "modify_effect",
+              "old": "将 1 个具有闪击的“溃军”加入支援阵线，每有 1 个敌方单位，使其获得一次 +1+1。",
+              "new": "召集 1 个“溃军”，使其获得闪击，每有 1 个敌方单位，使其获得一次 +1+1。"
+            }
+          ]
+        },
+        {
+          "card": "第 1 伞兵旅",
+          "cardIds": ["1st_airborne"],
+          "changes": [
+            {
+              "type": "modify_effect",
+              "old": "友方回合开始时，若具有动员，获得 -1 行动花费。",
+              "new": "一回合一次，友方使用中立牌时，获得 +1+1 和 -1 点行动花费。"
+            }
+          ]
+        },
+        {
+          "card": "M24 霞飞",
+          "cardIds": ["m24_chaffee"],
+          "changes": [
+            {
+              "type": "add_keyword",
+              "keywords": [
+                "闪击"
+              ]
+            },
+            {
+              "type": "modify_effect",
+              "old": "移至前线时，将 1 个本单位的复制加入相邻处。",
+              "new": "部署：若前线有友方单位，召集 1 个复制。"
+            }
+          ]
+        },
+        {
+          "card": "SB2C 地狱俯冲者",
+          "cardIds": ["sb2c_helldiver"],
+          "changes": [
+            {
+              "type": "modify_effect",
+              "old": "友方额外获得 1 个指挥点槽时，将 1 张本单位的复制加入手牌。",
+              "new": "友方额外获得 1 个指挥点槽时，召集 1 个复制，使其获得闪击。"
+            }
+          ]
+        },
+        {
+          "card": "A5M4 九六舰战",
+          "cardIds": ["a5m4_claude"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "operationCost",
+              "from": 2,
+              "to": 1
+            },
+            {
+              "type": "attribute",
+              "field": "attack",
+              "from": 2,
+              "to": 1
+            },
+            {
+              "type": "modify_effect",
+              "old": "部署：使 1 个友方单位获得 -1 行动花费。",
+              "new": "若有友方轰炸机，友方空军具有 +1 攻击力。"
+            }
+          ]
+        },
+        {
+          "card": "第 73 团",
+          "cardIds": ["73e_rgiment_dinfanterie"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "attack",
+              "from": 0,
+              "to": 1
+            }
+          ]
+        },
+        {
+          "card": "基弗突击队",
+          "cardIds": ["commandos_kieffer"],
+          "changes": [
+            {
+              "type": "attribute",
+              "field": "attack",
+              "from": 0,
+              "to": 1
+            },
+            {
+              "type": "attribute",
+              "field": "defense",
+              "from": 1,
+              "to": 2
+            }
+          ]
+        }
+      ]
     }
   ]
 }

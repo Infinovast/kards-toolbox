@@ -8,7 +8,7 @@
 
 KARDS Toolbox is a local tool for KARDS players to browse cards, build and manage decks, and simulate opening card packs.
 
-Current version: **1.5.1**.
+Current version: **1.6.0**.
 
 ## Screenshots
 

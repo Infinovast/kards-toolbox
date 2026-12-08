@@ -118,6 +118,8 @@ const NATIONS: [RegExp, string][] = [[/德国|german/, 'germany'], [/英国|brit
 function effectText(text: string) {
   const numbers: Record<string, string> = { a: '1', an: '1', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8' };
   return normalizeText(text.replace(/\\r\\n|\\n|\\r|\r?\n/g, '。').replace(/\\+"/g, '"')
+    // v55 gives the existing move-to-frontline action a shorter name.
+    .replace(/进军/g, '移至前线').replace(/\badvances?\b/gi, 'moves into the frontline')
     .replace(/\b(a|an|one|two|three|four|five|six|seven|eight)\b/gi, word => numbers[word.toLowerCase()])).toLowerCase();
 }
 
@@ -227,7 +229,7 @@ export function createCardAbilityReader(cards: Iterable<KardsCardRecord>) {
       const trigger = /^(.*?(?:时|后))[，,:：]|^((?:每次|每当|[^，,]*每(?:抽|弃|使用|部署))[^，,]*)[，,]|^(when[^,]+|atthe(?:start|end)[^,]+|onceperturn[^,]*)[,：:]/.exec(sentence);
       const context = trigger?.[0] || '';
       if (context && !hasHeading && unit) event = 'passive';
-      const required = context && !/敌方|enemy/.test(context) && /使用|部署|加入|play|deploy|youcontrol|相邻|adjacent/.test(context)
+      const required = context && !/敌方|enemy/.test(context) && /使用|部署|加入|召集|play|deploy|muster|youcontrol|相邻|adjacent/.test(context)
         ? requirements(context) : [];
       const wholeDiscard = /弃掉(?:全部|所有)手牌|discardyourhand|shuffle(?:all)?yourhand|将所有手牌洗入/.test(value);
       const destroyedFriend = /消灭\d+个友方|destroy1friendly/.test(value);
@@ -235,8 +237,8 @@ export function createCardAbilityReader(cards: Iterable<KardsCardRecord>) {
         priorTarget = /敌方|enemy/.test(context) ? '敌方单位' : /友方|friendly/.test(context) ? '友方单位' : '单位';
       }
       const effects = (trigger ? sentence.slice(context.length) : sentence)
-        .replace(/(?:或|or)(?=抽|将|使|获得|对|造成|压制|抑制|消灭|开发|draw|give|add|deal|destroy|pin|develop)/g, ',OPTION,')
-        .split(/[，,]|(?:并|然后|且)(?=抽|将|使|获得|对|造成|压制|抑制|消灭|开发)|and(?=draw|give|add|deal|destroy|pin|develop)/);
+        .replace(/(?:或|or)(?=抽|将|使|获得|对|造成|压制|抑制|消灭|开发|召集|draw|give|add|deal|destroy|pin|develop|muster)/g, ',OPTION,')
+        .split(/[，,]|(?:并|然后|且)(?=抽|将|使|获得|对|造成|压制|抑制|消灭|开发|召集)|and(?=draw|give|add|deal|destroy|pin|develop|muster)/);
       let selection = false;
       let option = 0;
       let conditions: string[] = [];
@@ -266,7 +268,7 @@ export function createCardAbilityReader(cards: Iterable<KardsCardRecord>) {
         const replacing = /^(?:改为|instead)/.test(effect);
         const effectStart = roles.length;
         effect = effect.replace(/(?:if|when|unless|after).*$/, '').replace(/^(?:改为|instead)/, '')
-          .replace(/^(?:(?:然后|并|再|额外|随机|本回合|友方|then|and|also|randomly|you))+(?=抽|对|造成|将|使|获得|消灭|压制|抑制|开发|draw|deal|add|give|gain|destroy|pin|suppress|develop)/, '');
+          .replace(/^(?:(?:然后|并|再|额外|随机|本回合|友方|then|and|also|randomly|you))+(?=抽|对|造成|将|使|获得|消灭|压制|抑制|开发|召集|draw|deal|add|give|gain|destroy|pin|suppress|develop|muster)/, '');
         const add = (role: Role, points: number, extra: Partial<Evidence> = {}) => {
           const local = /手牌|手中|hand/.test(effect) || extra.zone === 'hand' ? localHand : localBoard;
           const selfTarget = unit && ['offense', 'defense', 'fast'].includes(role) && /使(?:所有)?友方|使1个友方/.test(effect) && !/其他|other/.test(effect);
@@ -306,11 +308,11 @@ export function createCardAbilityReader(cards: Iterable<KardsCardRecord>) {
           }
           if (restricted && needs.length) matched = true;
         }
-        const summon = /^(?:将|随机将|分别随机将|加入|复制).*(?:加入|加入到|^加入)(?:友方)?(?:支援阵线|前线|战场|本单位相邻处|.*相邻处|同一阵线|总部相邻)|^加入\d+[个张]@\d+@|^add.*(?:supportline|frontline|battlefield|beside|asdefender)|^copy.*(?:unit|tank)/.test(effect);
+        const summon = /^(?:将|随机将|分别随机将|加入|复制).*(?:加入|加入到|^加入|召集至)(?:友方)?(?:支援阵线|前线|战场|本单位相邻处|.*相邻处|同一阵线|总部相邻)|^召集(?!至)|^加入\d+[个张]@\d+@|^add.*(?:supportline|frontline|battlefield|beside|asdefender)|^musters?|^copy.*(?:unit|tank)/.test(effect);
         if (summon && !/加入敌方|totheenemy/.test(effect)) {
           matched = true;
           const needs = /将手(?:中|牌)|手(?:中|牌).*选择.*单位|友方单位的复制|friendly.*copy|from.*hand|copy.*friendly/.test(sentence) ? requirements(sentence) : required;
-          let amount = Number(/(?:将|加入|add)(\d+)/.exec(effect)?.[1] || 1);
+          let amount = Number(/(?:将|加入|召集|add|musters?)(\d+)/.exec(effect)?.[1] || 1);
           if (/各1个/.test(effect)) amount *= (effect.match(/\d+[、和]/g)?.length || 0) + 1;
           const summoned = [...effect.matchAll(/@(\d+)@/g)].map(m => byId.get(namedId(names[Number(m[1])]) || '')).filter((c): c is KardsCardRecord => !!c);
           const pressure = summoned.length ? summoned.reduce((n, c) => n + (c.json.attack || 0) / (3 * (1 + (c.json.operationCost || 0) / 2)), 0) / summoned.length
@@ -699,7 +701,7 @@ export function createCardAbilityReader(cards: Iterable<KardsCardRecord>) {
           }
           assumptions.push('暂时移除与返回按延迟/重新部署计入，不作为永久解牌'); matched = true;
         }
-        if (/^(?:加入前线|加入战场|加入支援阵线)$/.test(effect)) {
+        if (/^(?:加入前线|加入战场|加入支援阵线|召集至前线)$/.test(effect)) {
           if (/被.*弃|被.*移除/.test(context)) {
             const tag = /弃/.test(context) ? 'discard-event' : 'mill-event';
             add('board', 1, { requires: [tag] }); add('offense', (d.attack || 2) / 4, { requires: [tag] });
@@ -841,7 +843,7 @@ export function createCardAbilityReader(cards: Iterable<KardsCardRecord>) {
           assumptions.push('群体转换按两单位场面的可选目标期望估算，不假定场上必有卡组中最强或最弱的牌'); matched = true;
         }
         if (/使其获得此效果/.test(effect)) {
-          if (/亡计.*加入支援阵线/.test(value)) {
+          if (/亡计.*(?:加入支援阵线|召集)/.test(value)) {
             const continuation = 0.55 * 0.5;
             for (const evidence of roles.slice(sentenceStart)) if (['board', 'offense'].includes(evidence.role)) evidence.factor = (evidence.factor || 1) * (1 + continuation + continuation ** 2);
             assumptions.push('继承亡计按三层有限分枝期望折算，不能形成无限收益'); matched = true;
@@ -943,12 +945,12 @@ export function createCardAbilityReader(cards: Iterable<KardsCardRecord>) {
       const target = byId.get(namedId(names[i]) || '');
       const clause = value.split(/[。.;；]/).find(part => part.includes('@' + i + '@')) || '';
       if (!target) {
-        if (!namedIds(names[i]).length && !/[：:。]|无法|获得|本单位|友方|敌方/.test(names[i]) && /加入|洗入|置于|add|put|shuffle/.test(clause)) unmodeled.push('未找到生成牌资料：' + names[i]);
+        if (!namedIds(names[i]).length && !/[：:。]|无法|获得|本单位|友方|敌方/.test(names[i]) && /加入|召集|洗入|置于|add|muster|put|shuffle/.test(clause)) unmodeled.push('未找到生成牌资料：' + names[i]);
         continue;
       }
-      if (!/(?:将|加入|复制|add|put|copy)/.test(value)) continue;
+      if (!/(?:将|加入|召集|复制|add|muster|put|copy)/.test(value)) continue;
       if (/敌方(?:手牌|卡组|支援阵线)|enemy(?:hand|deck|supportline)/.test(clause) && !/友方卡组/.test(clause)) continue;
-      if (!/加入|洗入|置于|add|put|shuffle/.test(clause)) continue;
+      if (!/加入|召集|洗入|置于|add|muster|put|shuffle/.test(clause)) continue;
       const amount = Math.min(8, Number(/(\d+)[个张]@/.exec(clause)?.[1] || 1) * (handReplacement && /每弃1张/.test(clause) ? SCENARIO.hand : 1));
       const reach = /卡组|deck/.test(clause) ? (/顶|top/.test(clause) ? 0.85 : 3 / SCENARIO.remaining)
         : /手牌|手中|hand/.test(clause) ? 0.55 * Math.min(1, SCENARIO.budget / Math.max(1, /使其花费为0/.test(clause) ? 0 : target.json.kredits || 1)) : 1;

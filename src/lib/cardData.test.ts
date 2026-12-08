@@ -3,19 +3,29 @@ import { readFileSync } from 'node:fs';
 import { CARD_DATA_URL, KARDS_COM_DATA_URL, collectCardData, compareCardData, fetchKardsComCardPage, fetchKardsplayerCardPage, mergeWeatherCardRecords, normalizeCardRecord, parseCardDataPage, validateCardRecords } from './cardData';
 import { findCardsByImportId } from './deckCode';
 
-const records = JSON.parse(readFileSync('public/data/cards.json', 'utf8')).cards;
+const bundledRecords = JSON.parse(readFileSync('public/data/cards.json', 'utf8')).cards;
+const callToArms = bundledRecords.filter(card => card.json.set === 'CallToArms');
+assert.equal(callToArms.length, 95, 'the bundled catalogue includes all 95 Call to Arms cards');
+assert.ok(callToArms.every(card => typeof card.json.real_name === 'string' && /^card_(unit|event)_/.test(card.json.real_name)), 'the raw catalogue preserves real_name metadata');
+// Keep old-version URLs in fixtures so rewriting to v55 remains a real change.
+const records = bundledRecords.map(card => ({
+  ...card,
+  imageUrl: card.imageUrl?.replace(/\/card\/v\d+\//, '/card/v53/'),
+  thumbUrl: card.thumbUrl?.replace(/\/card\/v\d+\//, '/card/v53/'),
+}));
 const veteranRecords = records.filter(card => card.json.attributes?.some(attribute => attribute.startsWith('VeteranOf:')));
+const normalizedByCardId = new Map(validateCardRecords(records).map(card => [card.cardId, card]));
 assert.equal(veteranRecords.length, 44);
 for (const veteran of veteranRecords) {
   const baseId = veteran.json.attributes.find(attribute => attribute.startsWith('VeteranOf:')).slice('VeteranOf:'.length);
   const base = records.find(card => card.cardId === baseId);
   assert.equal(veteran.json.set, base.json.set, `${veteran.cardId} stores its base expansion`);
-  assert.equal(veteran.reserved, base.reserved, `${veteran.cardId} stores its base reserve status`);
+  assert.equal(normalizedByCardId.get(veteran.cardId)!.reserved, base.reserved, `${veteran.cardId} inherits its base reserve status at runtime`);
 }
 const oldVeteranRecords = records.map(card => veteranRecords.includes(card) ? { ...card, json: { ...card.json, set: 'Special' } } : card);
 assert.deepEqual(validateCardRecords(oldVeteranRecords), validateCardRecords(records), 'stored snapshots and freshly fetched API catalogues normalize all veteran expansions');
 assert.equal(compareCardData(oldVeteranRecords, records).length, 0, 'source-only special-form labels do not produce spurious update changes');
-const oldReserveRecords = records.map(card => veteranRecords.includes(card) ? { ...card, reserved: false } : card);
+const oldReserveRecords = records.map(card => veteranRecords.includes(card) ? { ...card, reserved: !card.reserved } : card);
 assert.deepEqual(validateCardRecords(oldReserveRecords), validateCardRecords(records), 'older snapshots inherit reserve status even with already normalized expansions');
 assert.equal(compareCardData(oldReserveRecords, records).length, 0, 'source-only reserve flags do not produce spurious update changes');
 const veteran = veteranRecords[0], baseId = veteran.json.attributes.find(attribute => attribute.startsWith('VeteranOf:')).slice('VeteranOf:'.length);
@@ -25,7 +35,7 @@ assert.equal(validateCardRecords([{ ...veteran, json: { ...veteran.json, set: 'S
 assert.equal(validateCardRecords([{ ...veteran, reserved: true }, { ...baseRecord, reserved: false }])[0].reserved, false, 'veterans follow their base when it returns to active duty');
 assert.equal(validateCardRecords([{ ...veteran, reserved: true }])[0].reserved, true, 'a missing base preserves the supplied veteran reserve flag');
 const mergedWeather = mergeWeatherCardRecords(records);
-assert.equal(mergedWeather.length, 1664, 'bundled and active catalogues include 18 missing local weather variants');
+assert.equal(mergedWeather.length, records.length + 18, 'bundled and active catalogues include 18 missing local weather variants');
 assert.equal(mergedWeather.filter(card => card.cardId.startsWith('temp_')).length, 18);
 const temporaryDeluge = mergedWeather.find(card => card.cardId === 'temp_deluge_1')!;
 assert.equal(temporaryDeluge.json.text?.['zh-Hans'], '抑制 1 个单位，抽 1 张牌。');
@@ -80,6 +90,11 @@ const duplicateFlag = structuredClone(local);
 duplicateFlag[0].json.reserved = duplicateFlag[0].reserved;
 duplicateFlag[0].id++;
 assert.equal(compareCardData(local, duplicateFlag).length, 0, 'transport IDs and duplicate reserved flags are not gameplay changes');
+const namedRecord = { ...local[0], json: { ...local[0].json, real_name: 'card_unit_transport_name' } };
+assert.equal(normalizeCardRecord(namedRecord).json.real_name, undefined, 'real_name is accepted but stays outside runtime records');
+assert.equal(namedRecord.json.real_name, 'card_unit_transport_name', 'normalization does not mutate the raw catalogue');
+assert.equal(compareCardData(local, [namedRecord, ...local.slice(1)]).length, 0, 'real_name changes do not appear in the update preview');
+assert.ok(mergedWeather.every(card => !('real_name' in card.json)), 'runtime catalogues do not retain real_name');
 const reordered = local.map(card => ({ ...card, json: Object.fromEntries(Object.entries(card.json).reverse()) }));
 assert.equal(compareCardData(local, reordered).length, 0);
 assert.throws(() => validateCardRecords([]));
@@ -105,10 +120,10 @@ await fetchKardsplayerCardPage(100, (async (url, options) => {
   return new Response(JSON.stringify(payload()));
 }) as typeof fetch);
 assert.ok(requested);
-const officialRecord = { ...local[0], id: 'gid://cards/opaque-id', imageUrl: '/images/card/v54/zh-Hans/official_card.avif', thumbUrl: '/images/card/v54/zh-Hans/thumb/official_card.avif' };
+const officialRecord = { ...local[0], id: 'gid://cards/opaque-id', imageUrl: '/images/card/v55/zh-Hans/official_card.avif', thumbUrl: '/images/card/v55/zh-Hans/thumb/official_card.avif' };
 const officialPage = parseCardDataPage(payload([officialRecord], 1), 'kardscom');
-assert.equal(officialPage.cards[0].imageUrl, 'https://www.kards.com/images/card/v54/zh-Hans/official_card.avif');
-assert.equal(officialPage.cards[0].thumbUrl, 'https://www.kards.com/images/card/v54/zh-Hans/thumb/official_card.avif');
+assert.equal(officialPage.cards[0].imageUrl, 'https://www.kards.com/images/card/v55/zh-Hans/official_card.avif');
+assert.equal(officialPage.cards[0].thumbUrl, 'https://www.kards.com/images/card/v55/zh-Hans/thumb/official_card.avif');
 assert.equal(officialPage.cards[0].id, 0, 'opaque transport IDs do not discard valid catalogue cards');
 await fetchKardsComCardPage(0, (async (url, options) => {
   assert.equal(url, KARDS_COM_DATA_URL);

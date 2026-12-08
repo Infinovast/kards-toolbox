@@ -94,7 +94,7 @@ EXE 内嵌界面、静态素材包与许可文本，运行时使用系统的 Web
 
 完整包优先读取默认应用数据目录中的 `packs/cards.kpak`，然后查找 `dist-packs/cards.kpak` 和 `assets-private/cards.kpak`。默认应用数据目录为 `%APPDATA%\kards-toolbox`，可由 `KARDS_USER_DATA_DIR` 覆盖。可以通过 `npm run dist:full -- --cards-pack <文件>` 指定任意兼容卡图包，或用 `--profile <数据目录>` 指定数据目录。若数据目录有当前生效的牌库快照，快照会随卡图打包。
 
-打包或导出生成的 `cards.kpak` 会筛选为默认卡图资源版本 v53，并保留不带 `/images/card/vN/` 版本段的天气图片。来源包不会被修改；没有 v53 缓存的卡图不会被转换成其他版本图片。
+打包或导出生成的 `cards.kpak` 会按 `DEFAULT_CARD_IMAGE_VERSION` 筛选卡图资源，当前为 v55，并保留不带 `/images/card/vN/` 版本段的天气图片。来源包不会被修改；没有 v55 缓存的卡图不会由其他版本图片转换补齐。
 
 ## 用户数据
 

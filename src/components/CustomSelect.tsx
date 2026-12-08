@@ -94,8 +94,8 @@ export default function CustomSelect(props: Props) {
         props.onChange([...props.value.filter(value => !nestedValues.has(value)), option.value]);
       }
     } else {
-      props.onChange(option.value);
       close();
+      props.onChange(option.value);
     }
   };
 

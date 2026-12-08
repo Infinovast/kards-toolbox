@@ -36,7 +36,7 @@ const generatedStatuses = [
 ];
 const generatedStatus = { value: 'generated', label: '衍生' };
 const setDefinitions = [
-  ['Base', '基础', 'Base'], ['OceaniaStorm', '澳新风暴', 'Oceania Storm'], ['Homefront', '国土阵线', 'Homefront'],
+  ['Base', '基础', 'Base'], ['CallToArms', '战火号召', 'Call to Arms'], ['OceaniaStorm', '澳新风暴', 'Oceania Storm'], ['Homefront', '国土阵线', 'Homefront'],
   ['NavalWarfare', '海战', 'Naval Warfare'], ['BloodAndIron', '血与铁', 'Blood and Iron'], ['CovertOps', '秘密行动', 'Covert Ops'],
   ['WinterWar', '冬季战争', 'Winter War'], ['BrothersInArms', '战友', 'Brothers in Arms'], ['TheatersOfWar', '战区', 'Theaters of War'],
   ['WorldAtWar', '世纪大战', 'World at War'], ['Legions', '军团', 'Legions'], ['Breakthrough', '突破', 'Breakthrough'], ['Allegiance', '忠诚', 'Allegiance'],

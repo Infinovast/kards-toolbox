@@ -54,6 +54,8 @@ export function normalizeCardRecord(value: unknown, source: CardDataSource = 'ka
     throw new Error('卡牌数据格式无效，已停止更新');
   }
   const json = { ...card.json };
+  // Keep real_name in the bundled source only; runtime data and diffs do not use it.
+  delete json.real_name;
   for (const field of ['title', 'text', 'description'] as const) {
     const content = json[field];
     if (content !== undefined && (!content || typeof content !== 'object' || Array.isArray(content) || Object.values(content).some(text => typeof text !== 'string'))) {

@@ -186,11 +186,12 @@ export default function CardCacheManager({ cards }: { cards: KardsCardRecord[] }
       <h3 className="text-lg font-bold text-kards-text">本地缓存</h3>
       <div className="flex items-center gap-2">
         <span className="text-xs text-kards-text-muted">卡图版本</span>
-        <CustomSelect label="卡图版本" value={String(imageVersion)} onChange={value => void changeImageVersion(value)} disabled={busy} popoverMinWidth={400} className="glass-control card-image-version-capsule" options={[
+        <CustomSelect label="卡图版本" value={String(imageVersion)} onChange={value => void changeImageVersion(value)} disabled={busy} popoverMinWidth={320} className="glass-control card-image-version-capsule" options={[
           { value: '51', label: 'v51 (2026/06/11) 澳新风暴扩展包上线', triggerLabel: 'v51', description: '旧版，汉化 100%' },
           { value: '52', label: 'v52 (2026/07/02) 卡牌平衡调整', triggerLabel: 'v52', description: '旧版，汉化 100%' },
-          { value: '53', label: 'v53 (2026/09/10) 火山环带迷你套装上线', triggerLabel: 'v53', description: '当前稳定版，汉化 100%' },
-          { value: '54', label: 'v54 (2026/10/15) 卡牌平衡调整', triggerLabel: 'v54', description: '最新，汉化不完全' },
+          { value: '53', label: 'v53 (2026/09/10) 火山环带迷你套装上线', triggerLabel: 'v53', description: '旧版，汉化 100%' },
+          { value: '54', label: 'v54 (2026/10/15) 卡牌平衡调整', triggerLabel: 'v54', description: '旧版，汉化不完全' },
+          { value: '55', label: 'v55 (2026/12/08) 战火号召扩展包上线', triggerLabel: 'v55', description: '最新版，汉化 100%' },
         ]} />
       </div>
     </div>

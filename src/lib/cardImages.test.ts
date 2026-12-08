@@ -16,10 +16,19 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: (key: string) => settings.get(key) ?? null,
   setItem: (key: string, value: string) => { settings.set(key, value); },
 } });
-assert.equal(getCardImageVersion(), 53, 'v53 is the initial version when no preference has been saved');
+assert.equal(getCardImageVersion(), 55, 'v55 is the initial version when no preference has been saved');
+settings.set('kards_card_image_version_v1', '53');
+assert.equal(getCardImageVersion(), 53, 'the new default preserves a saved supported version');
+settings.set('kards_card_image_version_v1', '999');
+assert.equal(getCardImageVersion(), 55, 'an unsupported saved version falls back to v55');
 setCardImageVersion(54);
 
-const cards: KardsCardRecord[] = JSON.parse(readFileSync('public/data/cards.json', 'utf8')).cards;
+// Keep the metadata fixture on an older version to exercise URL rewriting.
+const cards: KardsCardRecord[] = JSON.parse(readFileSync('public/data/cards.json', 'utf8')).cards.map((card: KardsCardRecord) => ({
+  ...card,
+  imageUrl: card.imageUrl?.replace(/\/card\/v\d+\//, '/card/v53/'),
+  thumbUrl: card.thumbUrl?.replace(/\/card\/v\d+\//, '/card/v53/'),
+}));
 const base = cards.find(card => card.cardId === '50_infantry_regiment')!;
 const veteran = cards.find(card => card.cardId === '50_infantry_regiment_vet')!;
 const weather = JSON.parse(readFileSync('src/data/weatherCards.json', 'utf8')).find((card: KardsCardRecord) => card.cardId === 'temp_deluge_1') as KardsCardRecord;
@@ -49,7 +58,8 @@ assert.deepEqual(specialUnits.map(relation => relation.cardId).sort(), [
 const blitzDoctrine = relationSource('blitz_doctrine');
 const [ordinaryRelation, ...lightTanks] = cardRelations(blitzDoctrine, cards);
 assert.deepEqual(ordinaryRelation, { cardId: 'contest_doctrine', label: '可生成' });
-assert.equal(lightTanks.length, 25);
+assert.equal(lightTanks.length, 26);
+assert.ok(lightTanks.some(relation => relation.cardId === 'sd_kfz_2326_rad'), 'Call to Arms light tanks participate in development relations');
 assert.ok(lightTanks.some(relation => relation.cardId === 'panzer_ib'), 'reserved tanks qualify');
 assert.ok(!lightTanks.some(relation => relation.cardId === 'panzer_ib_vet'), 'reserved veteran forms are generated');
 const contestDoctrine = relationSource('contest_doctrine');
@@ -114,9 +124,9 @@ assert.equal(await getCachedCardImage(base), null, 'v53 does not reuse a cached 
 await cacheCardImage(base);
 assert.deepEqual(downloaded.slice(-2), [cardImageUrl(base, 'full', 53), cardImageUrl(base, 'thumbnail', 53)]);
 const versions = await readCardImageCache([base]);
-assert.deepEqual(versions.cachedFullByVersion, { 51: 0, 52: 0, 53: 1, 54: 1 });
-assert.deepEqual(versions.cachedThumbnailByVersion, { 51: 0, 52: 0, 53: 1, 54: 1 });
-for (const version of [51, 52] as const) {
+assert.deepEqual(versions.cachedFullByVersion, { 51: 0, 52: 0, 53: 1, 54: 1, 55: 0 });
+assert.deepEqual(versions.cachedThumbnailByVersion, { 51: 0, 52: 0, 53: 1, 54: 1, 55: 0 });
+for (const version of [51, 52, 55] as const) {
   setCardImageVersion(version);
   assert.equal(getCardImageVersion(), version);
   assert.equal(await getCachedCardImage(base), null, `v${version} uses a separate cache`);
@@ -206,7 +216,7 @@ await Promise.all(delugeFamily.map(card => cacheCardImage(card, 'full', false)))
 assert.deepEqual([...downloaded.slice(beforeWeatherFull)].sort(), delugeFamily.map(card => card.imageUrl!).sort(), 'full weather artwork remains distinct');
 const weatherFullInventory = await readCardImageCache(delugeFamily);
 assert.equal(weatherFullInventory.cachedFull, 3);
-assert.deepEqual(weatherFullInventory.cachedFullByVersion, { 51: 0, 52: 0, 53: 1, 54: 0 }, 'unversioned weather artwork stays out of the version counts');
+assert.deepEqual(weatherFullInventory.cachedFullByVersion, { 51: 0, 52: 0, 53: 1, 54: 0, 55: 0 }, 'unversioned weather artwork stays out of the version counts');
 console.log('Kardsplayer image and card-detail tests passed: independent legacy thumbnails, paired cache, persisted failure/partial inventory/retry, batch scope, catalogue URLs, AVIF MIME, veteran details');
 
 const packEntries = new Map<string, CardImageMetadata>(), nativeDownloads: string[] = [];
